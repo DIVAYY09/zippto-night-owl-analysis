@@ -10,6 +10,9 @@ from typing import Any
 import duckdb
 import pandas as pd
 
+from src.metrics import compute_all_unit_economics, write_unit_economics_report
+from src.robustness_nb import build_and_execute_robustness_notebook
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SQL_DIR = REPO_ROOT / "sql"
 CLEAN_SQL_PATH = SQL_DIR / "clean.sql"
@@ -666,12 +669,20 @@ def run_full_pipeline(
     parquet_path: Path | None = None,
     data_quality_path: Path | None = None,
     answers_path: Path | None = None,
+    unit_economics_path: Path | None = None,
+    robustness_nb_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Run the full Phase 1 pipeline and return summary metadata."""
+    """Run the full cleaning, M1/M2/M3 report + robustness notebook, and Parquet export pipeline."""
     data_dir = data_dir or (REPO_ROOT / "data")
     parquet_path = parquet_path or (REPO_ROOT / "app" / "data" / "orders_fact.parquet")
     data_quality_path = data_quality_path or (REPO_ROOT / "reports" / "data_quality.md")
     answers_path = answers_path or (REPO_ROOT / "reports" / "answers.md")
+    unit_economics_path = unit_economics_path or (
+        REPO_ROOT / "reports" / "unit_economics.md"
+    )
+    robustness_nb_path = robustness_nb_path or (
+        REPO_ROOT / "notebooks" / "robustness.ipynb"
+    )
 
     con = duckdb.connect(":memory:")
     try:
@@ -679,18 +690,24 @@ def run_full_pipeline(
         run_cleaning(con)
         dq_metrics = compute_data_quality_metrics(con)
         question_results = run_questions(con)
+        unit_economics = compute_all_unit_economics(con)
 
         export_orders_fact(con, parquet_path)
         write_data_quality_report(dq_metrics, data_quality_path)
         write_answers_report(question_results, answers_path)
+        write_unit_economics_report(unit_economics, unit_economics_path)
+        build_and_execute_robustness_notebook(unit_economics, robustness_nb_path)
 
         return {
             "orders_fact_rows": dq_metrics["delivered_orders"],
             "parquet_path": parquet_path,
             "data_quality_path": data_quality_path,
             "answers_path": answers_path,
+            "unit_economics_path": unit_economics_path,
+            "robustness_nb_path": robustness_nb_path,
             "dq_metrics": dq_metrics,
             "question_results": question_results,
+            "unit_economics": unit_economics,
         }
     finally:
         con.close()

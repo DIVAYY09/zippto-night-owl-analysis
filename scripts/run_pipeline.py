@@ -1,4 +1,4 @@
-"""Run the Zippto Night Owl cleaning pipeline, reports (M1, M3), and Parquet export."""
+"""Run the Zippto Night Owl cleaning pipeline, reports (M1, M2, M3), and Parquet export."""
 
 from pathlib import Path
 import sys
@@ -13,10 +13,12 @@ from src.pipeline import run_full_pipeline
 def main() -> None:
     summary = run_full_pipeline()
     parquet_mb = summary["parquet_path"].stat().st_size / (1024 * 1024)
-    print(f"orders_fact rows : {summary['orders_fact_rows']:,}")
-    print(f"Parquet written  : {summary['parquet_path']} ({parquet_mb:.2f} MB)")
-    print(f"Data quality (M1): {summary['data_quality_path']}")
-    print(f"Answers (M3)     : {summary['answers_path']}")
+    print(f"orders_fact rows   : {summary['orders_fact_rows']:,}")
+    print(f"Parquet written    : {summary['parquet_path']} ({parquet_mb:.2f} MB)")
+    print(f"Data quality (M1)  : {summary['data_quality_path']}")
+    print(f"Unit economics (M2): {summary['unit_economics_path']}")
+    print(f"Answers (M3)       : {summary['answers_path']}")
+    print(f"Robustness nb      : {summary['robustness_nb_path']}")
 
 
 if __name__ == "__main__":

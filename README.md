@@ -117,7 +117,7 @@ AI tools helped with planning, code generation and review. What was checked, how
 
 ## Tech stack
 
-DuckDB (SQL), Python (pandas, SciPy, statsmodels), Streamlit, Plotly and pytest.
+DuckDB (SQL), Python (pandas, SciPy, statsmodels, matplotlib), Streamlit, Plotly, Jupyter (`nbformat`, `nbclient`, `ipykernel`) and pytest.
 
 ## Author
 

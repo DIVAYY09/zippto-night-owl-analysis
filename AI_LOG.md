@@ -35,3 +35,7 @@ No errors found in its outputs. Its plan flagged two issues unprompted: refunds 
 
 ### How to log from now on
 One row per phase: task, tool, how it was checked, any error found. Record only real incidents.
+
+| Phase | Task | Tool | How it was checked | Real errors found |
+|---|---|---|---|---|
+| Phase 2 | Built `src/metrics.py`, wired `reports/unit_economics.md` into `scripts/run_pipeline.py`, built and executed `notebooks/robustness.ipynb` with static matplotlib charts, pinned `matplotlib`/`nbformat`/`nbclient`/`ipykernel` in `requirements.txt`, updated Tech stack in `README.md`, and added `tests/test_unit_economics.py`. | Antigravity agent | Re-ran `scripts/run_pipeline.py`; executed `notebooks/robustness.ipynb` via `nbclient` and verified embedded PNG outputs; ran `pytest -v` (16 passed: waterfall/Q3/Q4/Q6/Q7 reconciliation, exact break-even zero-residual checks, refund ordering, synthetic empty store-night & negative pre-store margin edge cases, notebook artifact check). | None |
