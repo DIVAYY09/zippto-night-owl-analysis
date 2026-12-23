@@ -10,7 +10,11 @@ from typing import Any
 import duckdb
 import pandas as pd
 
-from src.experiment import compute_all_experiment_metrics
+from src.experiment import (
+    BOOTSTRAP_REPS,
+    BOOTSTRAP_SEED,
+    compute_all_experiment_metrics,
+)
 from src.experiment_nb import build_and_execute_experiment_notebook
 from src.metrics import compute_all_unit_economics, write_unit_economics_report
 from src.robustness_nb import build_and_execute_robustness_notebook
@@ -666,9 +670,81 @@ def export_orders_fact(con: duckdb.DuckDBPyConnection, parquet_path: Path) -> No
     )
 
 
+def export_experiment_dashboard_data(
+    con: duckdb.DuckDBPyConnection,
+    experiment_metrics: dict[str, Any],
+    assigned_counts_path: Path,
+    bootstrap_path: Path,
+) -> None:
+    """Export compact ITT assigned counts and default-slice bootstrap stats for app/app.py.
+
+    - `experiment_assigned_counts.parquet`: 8 rows (city x experiment_group) giving exact
+      ITT denominators across all 42,000 assigned users (including zero-order users).
+    - `experiment_bootstrap.parquet`: 3 rows for the default slice (all cities, Weeks 9-16)
+      carrying the exact 2,000-rep user-level cluster bootstrap CIs and p-values from M4.
+    """
+    assigned_counts_path.parent.mkdir(parents=True, exist_ok=True)
+    bootstrap_path.parent.mkdir(parents=True, exist_ok=True)
+
+    assigned_target = _sql_path(assigned_counts_path)
+    con.execute(
+        f"""
+        COPY (
+            SELECT
+                c.city,
+                e.experiment_group,
+                COUNT(*)::BIGINT AS assigned_users
+            FROM raw_experiment_assignment e
+            JOIN raw_customers c ON e.customer_id = c.customer_id
+            GROUP BY c.city, e.experiment_group
+            ORDER BY c.city, e.experiment_group
+        ) TO '{assigned_target}' (FORMAT PARQUET, COMPRESSION ZSTD);
+        """
+    )
+
+    ratio_keys = [
+        "night_aov",
+        "night_contrib_pre_per_order",
+        "night_contrib_post_per_order",
+    ]
+    summary_df = experiment_metrics["main_effects"]["summary"]
+    boot_df = summary_df[summary_df["metric_key"].isin(ratio_keys)][
+        [
+            "metric_key",
+            "metric",
+            "free_mean",
+            "control_mean",
+            "diff",
+            "ci_low",
+            "ci_high",
+            "p_value",
+            "lift_pct",
+            "lift_ci_low_pct",
+            "lift_ci_high_pct",
+        ]
+    ].copy()
+    boot_df["scope"] = "all_cities"
+    boot_df["week_start"] = 9
+    boot_df["week_end"] = 16
+    boot_df["n_boot"] = int(BOOTSTRAP_REPS)
+    boot_df["seed"] = int(BOOTSTRAP_SEED)
+
+    con.register("_boot_export_df", boot_df)
+    try:
+        boot_target = _sql_path(bootstrap_path)
+        con.execute(
+            f"COPY (SELECT * FROM _boot_export_df) "
+            f"TO '{boot_target}' (FORMAT PARQUET, COMPRESSION ZSTD);"
+        )
+    finally:
+        con.unregister("_boot_export_df")
+
+
 def run_full_pipeline(
     data_dir: Path | None = None,
     parquet_path: Path | None = None,
+    assigned_counts_path: Path | None = None,
+    bootstrap_path: Path | None = None,
     data_quality_path: Path | None = None,
     answers_path: Path | None = None,
     unit_economics_path: Path | None = None,
@@ -678,6 +754,12 @@ def run_full_pipeline(
     """Run cleaning, M1/M2/M3 reports, robustness & experiment (M4) notebooks, and Parquet export."""
     data_dir = data_dir or (REPO_ROOT / "data")
     parquet_path = parquet_path or (REPO_ROOT / "app" / "data" / "orders_fact.parquet")
+    assigned_counts_path = assigned_counts_path or (
+        parquet_path.parent / "experiment_assigned_counts.parquet"
+    )
+    bootstrap_path = bootstrap_path or (
+        parquet_path.parent / "experiment_bootstrap.parquet"
+    )
     data_quality_path = data_quality_path or (REPO_ROOT / "reports" / "data_quality.md")
     answers_path = answers_path or (REPO_ROOT / "reports" / "answers.md")
     unit_economics_path = unit_economics_path or (
@@ -700,6 +782,9 @@ def run_full_pipeline(
         experiment_metrics = compute_all_experiment_metrics(con)
 
         export_orders_fact(con, parquet_path)
+        export_experiment_dashboard_data(
+            con, experiment_metrics, assigned_counts_path, bootstrap_path
+        )
         write_data_quality_report(dq_metrics, data_quality_path)
         write_answers_report(question_results, answers_path)
         write_unit_economics_report(unit_economics, unit_economics_path)
@@ -709,6 +794,8 @@ def run_full_pipeline(
         return {
             "orders_fact_rows": dq_metrics["delivered_orders"],
             "parquet_path": parquet_path,
+            "assigned_counts_path": assigned_counts_path,
+            "bootstrap_path": bootstrap_path,
             "data_quality_path": data_quality_path,
             "answers_path": answers_path,
             "unit_economics_path": unit_economics_path,

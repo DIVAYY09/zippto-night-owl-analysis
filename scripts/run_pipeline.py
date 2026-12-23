@@ -15,6 +15,8 @@ def main() -> None:
     parquet_mb = summary["parquet_path"].stat().st_size / (1024 * 1024)
     print(f"orders_fact rows   : {summary['orders_fact_rows']:,}")
     print(f"Parquet written    : {summary['parquet_path']} ({parquet_mb:.2f} MB)")
+    print(f"Assigned counts    : {summary['assigned_counts_path']}")
+    print(f"Bootstrap cache    : {summary['bootstrap_path']}")
     print(f"Data quality (M1)  : {summary['data_quality_path']}")
     print(f"Unit economics (M2): {summary['unit_economics_path']}")
     print(f"Answers (M3)       : {summary['answers_path']}")
