@@ -10,6 +10,8 @@ from typing import Any
 import duckdb
 import pandas as pd
 
+from src.experiment import compute_all_experiment_metrics
+from src.experiment_nb import build_and_execute_experiment_notebook
 from src.metrics import compute_all_unit_economics, write_unit_economics_report
 from src.robustness_nb import build_and_execute_robustness_notebook
 
@@ -671,8 +673,9 @@ def run_full_pipeline(
     answers_path: Path | None = None,
     unit_economics_path: Path | None = None,
     robustness_nb_path: Path | None = None,
+    experiment_nb_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Run the full cleaning, M1/M2/M3 report + robustness notebook, and Parquet export pipeline."""
+    """Run cleaning, M1/M2/M3 reports, robustness & experiment (M4) notebooks, and Parquet export."""
     data_dir = data_dir or (REPO_ROOT / "data")
     parquet_path = parquet_path or (REPO_ROOT / "app" / "data" / "orders_fact.parquet")
     data_quality_path = data_quality_path or (REPO_ROOT / "reports" / "data_quality.md")
@@ -683,6 +686,9 @@ def run_full_pipeline(
     robustness_nb_path = robustness_nb_path or (
         REPO_ROOT / "notebooks" / "robustness.ipynb"
     )
+    experiment_nb_path = experiment_nb_path or (
+        REPO_ROOT / "notebooks" / "experiment.ipynb"
+    )
 
     con = duckdb.connect(":memory:")
     try:
@@ -691,12 +697,14 @@ def run_full_pipeline(
         dq_metrics = compute_data_quality_metrics(con)
         question_results = run_questions(con)
         unit_economics = compute_all_unit_economics(con)
+        experiment_metrics = compute_all_experiment_metrics(con)
 
         export_orders_fact(con, parquet_path)
         write_data_quality_report(dq_metrics, data_quality_path)
         write_answers_report(question_results, answers_path)
         write_unit_economics_report(unit_economics, unit_economics_path)
         build_and_execute_robustness_notebook(unit_economics, robustness_nb_path)
+        build_and_execute_experiment_notebook(experiment_metrics, experiment_nb_path)
 
         return {
             "orders_fact_rows": dq_metrics["delivered_orders"],
@@ -705,9 +713,11 @@ def run_full_pipeline(
             "answers_path": answers_path,
             "unit_economics_path": unit_economics_path,
             "robustness_nb_path": robustness_nb_path,
+            "experiment_nb_path": experiment_nb_path,
             "dq_metrics": dq_metrics,
             "question_results": question_results,
             "unit_economics": unit_economics,
+            "experiment_metrics": experiment_metrics,
         }
     finally:
         con.close()

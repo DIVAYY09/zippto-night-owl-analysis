@@ -1,4 +1,4 @@
-"""Run the Zippto Night Owl cleaning pipeline, reports (M1, M2, M3), and Parquet export."""
+"""Run the Zippto Night Owl pipeline: cleaning, M1/M2/M3 reports, M4/robustness notebooks, Parquet."""
 
 from pathlib import Path
 import sys
@@ -19,6 +19,7 @@ def main() -> None:
     print(f"Unit economics (M2): {summary['unit_economics_path']}")
     print(f"Answers (M3)       : {summary['answers_path']}")
     print(f"Robustness nb      : {summary['robustness_nb_path']}")
+    print(f"Experiment nb (M4) : {summary['experiment_nb_path']}")
 
 
 if __name__ == "__main__":
