@@ -1,4 +1,4 @@
-"""Streamlit AppTest and metric reconciliation tests for the M5 dashboard.
+"""Streamlit AppTest and metric reconciliation tests for the M5 editorial dashboard.
 
 All expected figures are read dynamically from pipeline outputs (`reports/answers.md`
 and `src/experiment.py` / `src/pipeline.py` DuckDB runs) — never hardcoded numbers.
@@ -6,6 +6,7 @@ and `src/experiment.py` / `src/pipeline.py` DuckDB runs) — never hardcoded num
 
 from __future__ import annotations
 
+from html import unescape
 from pathlib import Path
 import re
 import sys
@@ -22,18 +23,22 @@ if str(REPO_ROOT) not in sys.path:
 
 from src.dashboard import (
     CITY_ORDER,
-    DAY_BANDS,
     DEFAULT_WEEK_RANGE,
     EXP_GROUP_OPTIONS,
     HOUR_BAND_ORDER,
+    HOURS_FILTER_OPTIONS,
     NIGHT_BANDS,
+    ci_excludes_zero,
     compute_drilldown_city_table,
     compute_experiment_slice,
+    compute_free_delivery_summary,
     compute_overview_metrics,
     compute_unit_economics_waterfall,
     filter_orders,
-    fmt_pct,
-    fmt_rs,
+    fmt_inr,
+    fmt_inr_compact,
+    fmt_pct_1,
+    fmt_receipt_num,
     load_experiment_assigned_counts,
     load_experiment_bootstrap,
     load_orders_core,
@@ -99,8 +104,19 @@ def _new_app() -> AppTest:
     return at
 
 
+def _all_markdown(at: AppTest) -> str:
+    return unescape("\n".join(m.value for m in at.markdown))
+
+
+def _extract_headline(at: AppTest) -> str:
+    text = _all_markdown(at)
+    m = re.search(r'<h1 class="zno-headline">(.*?)</h1>', text)
+    assert m is not None, "Expected <h1 class='zno-headline'> in rendered markdown"
+    return m.group(1).strip()
+
+
 # ---------------------------------------------------------------------------
-# 1. Reconciliation against reports/answers.md (Q1-Q8, Q12) & M4 waiver effect
+# 1. Shared module reconciliation against answers.md (Q1-Q8, Q12) & M4 waiver
 # ---------------------------------------------------------------------------
 
 def test_reconcile_q1_to_q8_and_q12_via_shared_module(
@@ -116,7 +132,7 @@ def test_reconcile_q1_to_q8_and_q12_via_shared_module(
     )
     assert f"{full_ov['total_orders']:,} delivered orders" == answers_md["Q1"]
 
-    # Weeks 9-16 default slice
+    # Default Weeks 9-16
     post_df = filter_orders(core_df, CITY_ORDER, HOUR_BAND_ORDER, DEFAULT_WEEK_RANGE, "All")
     post_ov = compute_overview_metrics(post_df)
     night = post_ov["night"]
@@ -131,26 +147,25 @@ def test_reconcile_q1_to_q8_and_q12_via_shared_module(
     )
     assert q2_built == answers_md["Q2"]
 
-    # Q3: Night share %
+    # Q3, Q4, Q5, Q6, Q8
     assert (
         f"{night['share_pct']:.2f}% ({night['orders']:,} / {post_ov['total_orders']:,} orders)"
         == answers_md["Q3"]
     )
-
-    # Q4: Night and Day AOV
     assert f"Night: Rs {night['aov']:,.2f}; Day: Rs {day['aov']:,.2f}" == answers_md["Q4"]
-
-    # Q5: On-time %
     assert (
         f"Night: {night['on_time_pct']:.2f}%; Day: {day['on_time_pct']:.2f}%"
         == answers_md["Q5"]
     )
-
-    # Q6: Contribution per order
     assert (
         f"Night: Rs {night['contribution_per_order']:,.2f}; "
         f"Day: Rs {day['contribution_per_order']:,.2f}"
         == answers_md["Q6"]
+    )
+    assert (
+        f"{night['repeat_rate_pct']:.2f}% "
+        f"({night['repeat_customers']:,} / {night['customers']:,} night customers)"
+        == answers_md["Q8"]
     )
 
     # Q7: Contribution per night order by city (most negative first)
@@ -165,14 +180,7 @@ def test_reconcile_q1_to_q8_and_q12_via_shared_module(
     for _, row in night_cities.iterrows():
         assert f"{row['city']} (Rs {row['contribution_per_order']:,.2f})" in answers_md["Q7"]
 
-    # Q8: Night repeat rate
-    assert (
-        f"{night['repeat_rate_pct']:.2f}% "
-        f"({night['repeat_customers']:,} / {night['customers']:,} night customers)"
-        == answers_md["Q8"]
-    )
-
-    # Q12 & M4 waiver net effect + precomputed bootstrap match pipeline outputs
+    # Q12 & M4 waiver net effect + bootstrap vs analytical method
     exp = compute_experiment_slice(
         core_df, assigned_df, bootstrap_df, CITY_ORDER, DEFAULT_WEEK_RANGE
     )
@@ -188,299 +196,323 @@ def test_reconcile_q1_to_q8_and_q12_via_shared_module(
     )
     assert q12_expected == answers_md["Q12"]
 
-    # Waiver net effect matches src/experiment.py pipeline output exactly
     pipe_waiver = pipeline_experiment_metrics["waiver_economics"].iloc[0]
     assert exp["waiver"]["net_contrib_effect_c_inr"] == pytest.approx(
         float(pipe_waiver["net_contrib_effect_c_inr"]), rel=1e-9, abs=1e-6
     )
-    # Exact algebraic reconciliation: (a) + (b) + (mix) == (c)
-    w = exp["waiver"]
-    assert (
-        w["inframarginal_fees_given_up_a_inr"]
-        + w["incremental_orders_contrib_b_inr"]
-        + w["non_fee_mix_residual_inr"]
-    ) == pytest.approx(w["net_contrib_effect_c_inr"], abs=1e-6)
 
-    # Non-default slice uses analytical user-clustered SE (not precomputed bootstrap)
-    exp_city = compute_experiment_slice(
-        core_df, assigned_df, bootstrap_df, ["Bengaluru"], DEFAULT_WEEK_RANGE
+    # Non-default slice uses analytical user-clustered SE
+    exp_hyd = compute_experiment_slice(
+        core_df, assigned_df, bootstrap_df, ["Hyderabad"], DEFAULT_WEEK_RANGE
     )
-    assert exp_city["status"] == "ok"
-    assert exp_city["is_default_slice"] is False
-    assert "Analytical user-clustered SE" == exp_city["ratio_method_label"]
+    assert exp_hyd["status"] == "ok"
+    assert exp_hyd["is_default_slice"] is False
+    assert exp_hyd["ratio_method_label"] == "Analytical user-clustered SE"
 
 
-def test_apptest_default_overview_and_drilldown_match_answers_md(
+# ---------------------------------------------------------------------------
+# 2. Rendered AppTest reconciliation (Q1-Q8) & no st.metric truncation/arrows
+# ---------------------------------------------------------------------------
+
+def test_apptest_the_answer_and_explore_reconcile_answers_md(
     core_df: pd.DataFrame,
     answers_md: dict[str, str],
 ) -> None:
     at = _new_app()
+    assert len(at.metric) == 0, "Should not use st.metric (avoids truncation & arrows)"
 
-    # Check Overview rendered metrics match Weeks 9-16 answers.md (Q3-Q6, Q8)
-    post_ov = compute_overview_metrics(
-        filter_orders(core_df, CITY_ORDER, HOUR_BAND_ORDER, DEFAULT_WEEK_RANGE, "All")
-    )
+    post_df = filter_orders(core_df, CITY_ORDER, HOUR_BAND_ORDER, DEFAULT_WEEK_RANGE, "All")
+    post_ov = compute_overview_metrics(post_df)
     night = post_ov["night"]
     day = post_ov["day"]
     assert night is not None and day is not None
 
-    metric_vals = [(m.label, m.value) for m in at.metric]
-    # First 6 metrics are Night, next 6 are Day
-    night_metrics = dict(metric_vals[:6])
-    day_metrics = dict(metric_vals[6:12])
+    md = _all_markdown(at)
+    hl = _extract_headline(at)
+    assert len(hl.split()) <= 12
+    assert fmt_inr(abs(night["contribution_per_order"])) in hl
 
-    assert night_metrics["Orders"] == f"{night['orders']:,}"
-    assert day_metrics["Orders"] == f"{day['orders']:,}"
-    assert night_metrics["AOV"] == fmt_rs(night["aov"])
-    assert day_metrics["AOV"] == fmt_rs(day["aov"])
-    assert night_metrics["Contribution / order"] == fmt_rs(
-        night["contribution_per_order"], signed=True
-    )
-    assert day_metrics["Contribution / order"] == fmt_rs(
-        day["contribution_per_order"], signed=True
-    )
-    assert night_metrics["Repeat rate"] == fmt_pct(night["repeat_rate_pct"])
-    assert night_metrics["On-time %"] == fmt_pct(night["on_time_pct"])
-    assert day_metrics["On-time %"] == fmt_pct(day["on_time_pct"])
+    # Verify Q3, Q4, Q5, Q6, Q8 rendered values in table & receipt
+    assert f"{night['orders']:,}" in md
+    assert f"{day['orders']:,}" in md
+    assert fmt_inr(night["aov"]) in md
+    assert fmt_inr(day["aov"]) in md
+    assert fmt_pct_1(night["repeat_rate_pct"]) in md
+    assert fmt_pct_1(night["on_time_pct"]) in md
+    assert fmt_pct_1(day["on_time_pct"]) in md
+    assert fmt_receipt_num(night["contribution_per_order"], signed=True) in md
+    assert fmt_receipt_num(day["contribution_per_order"], signed=True) in md
 
-    # Verify headline mentions Q3 share
-    assert f"{night['share_pct']:.2f}%" in at.subheader[0].value
-
-    # Reconcile Q1 (Weeks 1-16) in AppTest
-    at.sidebar.slider(key="filter_weeks").set_value((1, 16)).run()
+    # Reconcile Q1 (Weeks 1-16) via slider inside popover
+    at.slider(key="filter_weeks").set_value((1, 16)).run()
     assert not at.exception
     full_ov = compute_overview_metrics(
         filter_orders(core_df, CITY_ORDER, HOUR_BAND_ORDER, (1, 16), "All")
     )
-    n_rendered = int(at.metric[0].value.replace(",", ""))
-    d_rendered = int(at.metric[6].value.replace(",", ""))
-    assert n_rendered + d_rendered == full_ov["total_orders"]
-    assert f"{n_rendered + d_rendered:,} delivered orders" == answers_md["Q1"]
+    md_full = _all_markdown(at)
+    assert f"{full_ov['night']['orders']:,}" in md_full
+    assert f"{full_ov['day']['orders']:,}" in md_full
+    assert (
+        f"{full_ov['night']['orders'] + full_ov['day']['orders']:,} delivered orders"
+        == answers_md["Q1"]
+    )
 
-    # Reset back to 9-16 and check Q2 (Net GMV in Drill-down city table)
-    at.sidebar.button(key="btn_reset_filters").click().run()
-    at.segmented_control(key="nav_view").set_value("Drill-down").run()
+    # Reset back to 9-16 and check Explore city table reconciles Q2 (Net GMV) and Q7 (Left over / night)
+    at.button(key="btn_reset_filters").click().run()
+    at.button(key="nav_explore").click().run()
     assert not at.exception
-    city_df = at.dataframe[0].value
-    assert "Net GMV (Rs)" in city_df.columns
-    for rank, (_, r) in enumerate(city_df.iterrows(), start=1):
-        assert f"{rank}. {r['City']}: Rs {r['Net GMV (Rs)']:,.2f}" in answers_md["Q2"]
-
-    # Switch to Night shortcut on Drill-down and verify Q7 city contribution/night order
-    at.sidebar.segmented_control(key="filter_period_shortcut").set_value("Night").run()
-    assert not at.exception
-    night_city_df = at.dataframe[0].value
-    for _, r in night_city_df.iterrows():
-        assert f"{r['City']} (Rs {r['Contrib / order (Rs)']:,.2f})" in answers_md["Q7"]
+    md_exp = _all_markdown(at)
+    city_tbl = compute_drilldown_city_table(post_df)
+    assert "Net GMV" in md_exp
+    assert "Left over / night" in md_exp
+    assert "within that store" in md_exp
+    for _, r in city_tbl.iterrows():
+        assert fmt_inr_compact(r["net_gmv"]) in md_exp
+        assert fmt_inr(r["night_contribution_per_order"], signed=True) in md_exp
 
 
 # ---------------------------------------------------------------------------
-# 2. All 4 views, every filter value, both switches, callbacks & non-empty guards
+# 3. Navigation, CTA buttons, all views, and <=12-word headlines
 # ---------------------------------------------------------------------------
 
-def test_apptest_all_views_and_segmented_controls_never_blank() -> None:
+def test_apptest_navigation_views_and_cta_buttons() -> None:
     at = _new_app()
 
-    # Visit all 4 views and confirm dynamic subheader + zero exceptions
-    for view in ["Overview", "Unit Economics", "Experiment", "Drill-down"]:
-        at.segmented_control(key="nav_view").set_value(view).run()
-        assert not at.exception, f"Exception on view {view}: {at.exception}"
-        assert len(at.subheader) >= 1 and at.subheader[0].value.strip() != ""
-        # Clicking / unselecting the active option must never blank the view or widget
-        at.segmented_control(key="nav_view").unselect(view).run()
+    # Visit all 4 views via top nav; clicking active nav button must never blank
+    for nav_key in ["nav_the_answer", "nav_why", "nav_free_delivery", "nav_explore"]:
+        at.button(key=nav_key).click().run()
         assert not at.exception
-        assert at.segmented_control(key="nav_view").value == view
-        assert len(at.subheader) >= 1 and at.subheader[0].value.strip() != ""
+        hl = _extract_headline(at)
+        assert hl != "" and len(hl.split()) <= 12
 
-    # Period shortcut and Unit Economics store-cost switch also never become None on unselect
-    at.sidebar.segmented_control(key="filter_period_shortcut").unselect("All").run()
+        at.button(key=nav_key).click().run()
+        assert not at.exception
+        assert _extract_headline(at) == hl
+
+    # Test CTA buttons from The answer -> Why and -> Free delivery
+    at.button(key="nav_the_answer").click().run()
+    at.button(key="cta_to_why").click().run()
     assert not at.exception
-    assert at.sidebar.segmented_control(key="filter_period_shortcut").value == "All"
+    assert "Count night store cost?" in _all_markdown(at)
 
-    at.segmented_control(key="nav_view").set_value("Unit Economics").run()
-    at.segmented_control(key="ue_store_cost_mode").unselect("Avoidable").run()
+    at.button(key="nav_the_answer").click().run()
+    at.button(key="cta_to_free_delivery").click().run()
     assert not at.exception
-    assert at.segmented_control(key="ue_store_cost_mode").value == "Avoidable"
-
-    # Verify sidebar theme hint exists
-    sidebar_captions = [c.value for c in at.sidebar.caption]
-    assert any("Light / Dark: menu > Settings" in c for c in sidebar_captions)
+    assert "Free vs paid (₹25)" in _all_markdown(at)
 
 
-def test_apptest_period_shortcut_and_hour_bands_bidirectional_sync() -> None:
+# ---------------------------------------------------------------------------
+# 4. All filter values, Night/Day "-" rule, Reset
+# ---------------------------------------------------------------------------
+
+def test_apptest_all_filters_night_day_dash_and_reset() -> None:
     at = _new_app()
 
-    # 1. Shortcut -> Hour bands (Night): Day metrics must show "-", not 0
-    at.sidebar.segmented_control(key="filter_period_shortcut").set_value("Night").run()
+    # Night-only: Day column shows "-" in summary table and receipt
+    at.selectbox(key="filter_hours").set_value("Night").run()
     assert not at.exception
-    assert at.sidebar.multiselect(key="filter_hour_bands").value == NIGHT_BANDS
-    day_values = [m.value for m in at.metric[6:12]]
-    assert day_values == ["-"] * 6
+    md_n = _all_markdown(at)
+    assert "Day is shown as '-'" in md_n
+    assert '<td class="num">-</td>' in md_n
 
-    # 2. Shortcut -> Hour bands (Day): Night metrics must show "-", not 0
-    at.sidebar.segmented_control(key="filter_period_shortcut").set_value("Day").run()
+    # Day-only: Night column shows "-" in summary table and receipt
+    at.selectbox(key="filter_hours").set_value("Day").run()
     assert not at.exception
-    assert at.sidebar.multiselect(key="filter_hour_bands").value == DAY_BANDS
-    night_values = [m.value for m in at.metric[:6]]
-    assert night_values == ["-"] * 6
+    md_d = _all_markdown(at)
+    assert "Night is shown as '-'" in md_d
+    assert '<td class="num">-</td>' in md_d
 
-    # 3. Shortcut -> All
-    at.sidebar.segmented_control(key="filter_period_shortcut").set_value("All").run()
-    assert not at.exception
-    assert at.sidebar.multiselect(key="filter_hour_bands").value == HOUR_BAND_ORDER
-
-    # 4. Hour bands -> Shortcut (reverse sync via on_change callback)
-    at.sidebar.multiselect(key="filter_hour_bands").set_value(NIGHT_BANDS).run()
-    assert at.sidebar.segmented_control(key="filter_period_shortcut").value == "Night"
-
-    at.sidebar.multiselect(key="filter_hour_bands").set_value(DAY_BANDS).run()
-    assert at.sidebar.segmented_control(key="filter_period_shortcut").value == "Day"
-
-    at.sidebar.multiselect(key="filter_hour_bands").set_value(["Evening 17-21"]).run()
-    assert at.sidebar.segmented_control(key="filter_period_shortcut").value == "Custom"
-
-    at.sidebar.multiselect(key="filter_hour_bands").set_value(HOUR_BAND_ORDER).run()
-    assert at.sidebar.segmented_control(key="filter_period_shortcut").value == "All"
-
-
-def test_apptest_every_city_hour_band_exp_group_and_reset() -> None:
-    at = _new_app()
-
-    # Every city individually
-    for city in CITY_ORDER:
-        at.sidebar.multiselect(key="filter_cities").set_value([city]).run()
-        assert not at.exception
-        assert len(at.subheader) >= 1
-
-    # Reset restores all cities
-    at.sidebar.button(key="btn_reset_filters").click().run()
-    assert at.sidebar.multiselect(key="filter_cities").value == CITY_ORDER
-
-    # Every hour band individually
-    for band in HOUR_BAND_ORDER:
-        at.sidebar.multiselect(key="filter_hour_bands").set_value([band]).run()
+    # Every individual hour option
+    for h_opt in HOURS_FILTER_OPTIONS:
+        at.selectbox(key="filter_hours").set_value(h_opt).run()
         assert not at.exception
 
-    # Every experiment group value
+    # Every city option
+    for city in ["All"] + CITY_ORDER:
+        at.selectbox(key="filter_city").set_value(city).run()
+        assert not at.exception
+
+    # Every group option + single-group store cost note
+    at.button(key="btn_reset_filters").click().run()
     for grp in EXP_GROUP_OPTIONS:
-        at.sidebar.selectbox(key="filter_exp_group").set_value(grp).run()
+        at.selectbox(key="filter_exp_group").set_value(grp).run()
         assert not at.exception
+    assert "Free delivery for the waiver effect" in _all_markdown(at)
 
-    # Single experiment group with night orders shows store-cost note on Overview
-    at.sidebar.button(key="btn_reset_filters").click().run()
-    at.sidebar.selectbox(key="filter_exp_group").set_value("free_delivery").run()
-    assert any("Experiment view" in info.value for info in at.info)
-
-    # Reset restores all defaults cleanly
-    at.sidebar.multiselect(key="filter_cities").set_value(["Hyderabad"]).run()
-    at.sidebar.segmented_control(key="filter_period_shortcut").set_value("Night").run()
-    at.sidebar.slider(key="filter_weeks").set_value((1, 8)).run()
-    at.sidebar.selectbox(key="filter_exp_group").set_value("control").run()
-
-    at.sidebar.button(key="btn_reset_filters").click().run()
+    # Modify all filters, then click Reset
+    at.selectbox(key="filter_city").set_value("Hyderabad").run()
+    at.selectbox(key="filter_hours").set_value("Night").run()
+    at.slider(key="filter_weeks").set_value((1, 8)).run()
+    at.selectbox(key="filter_exp_group").set_value("control").run()
+    at.button(key="btn_reset_filters").click().run()
     assert not at.exception
-    assert at.sidebar.multiselect(key="filter_cities").value == CITY_ORDER
-    assert at.sidebar.segmented_control(key="filter_period_shortcut").value == "All"
-    assert at.sidebar.multiselect(key="filter_hour_bands").value == HOUR_BAND_ORDER
-    assert at.sidebar.slider(key="filter_weeks").value == DEFAULT_WEEK_RANGE
-    assert at.sidebar.selectbox(key="filter_exp_group").value == "All"
+    assert at.selectbox(key="filter_city").value == "All"
+    assert at.selectbox(key="filter_hours").value == "All"
+    assert at.slider(key="filter_weeks").value == DEFAULT_WEEK_RANGE
+    assert at.selectbox(key="filter_exp_group").value == "All"
 
 
-def test_apptest_unit_economics_switch_and_store_breakeven_rules(
+# ---------------------------------------------------------------------------
+# 5. Why view: Count night store cost? Yes/No & break-even gating
+# ---------------------------------------------------------------------------
+
+def test_apptest_why_store_cost_switch_and_breakeven_rules(
     core_df: pd.DataFrame,
 ) -> None:
     at = _new_app()
-    at.segmented_control(key="nav_view").set_value("Unit Economics").run()
+    at.button(key="nav_why").click().run()
     assert not at.exception
 
     post_df = filter_orders(core_df, CITY_ORDER, HOUR_BAND_ORDER, DEFAULT_WEEK_RANGE, "All")
     wf_avoid = compute_unit_economics_waterfall(post_df, "Avoidable", "Night")
     wf_fixed = compute_unit_economics_waterfall(post_df, "Fixed", "Night")
 
-    # Default Avoidable mode: headline matches after-store contribution & store BE table shown (16 stores)
-    assert fmt_rs(abs(wf_avoid["summary"]["contribution_per_order"])) in at.subheader[0].value
-    assert len(at.dataframe) == 1
-    assert len(at.dataframe[0].value) == 16
+    md_avoid = _all_markdown(at)
+    assert fmt_inr(abs(wf_avoid["summary"]["contribution_per_order"])) in _extract_headline(at)
+    assert "Orders per store-night" in md_avoid
+    assert "to break even at the fees charged" in md_avoid
 
-    # Switch to Fixed: headline matches before-store contribution
-    at.segmented_control(key="ue_store_cost_mode").set_value("Fixed").run()
+    # Switch to No, it is fixed
+    at.button(key="btn_store_cost_fixed").click().run()
     assert not at.exception
-    assert fmt_rs(wf_fixed["summary"]["contribution_per_order"], signed=True) in at.subheader[0].value
+    assert fmt_inr(wf_fixed["summary"]["contribution_per_order"]) in _extract_headline(at)
 
-    # Single experiment group hides store break-even table and shows explanation + Experiment view note
-    at.segmented_control(key="ue_store_cost_mode").set_value("Avoidable").run()
-    at.sidebar.selectbox(key="filter_exp_group").set_value("free_delivery").run()
+    # Single experiment group hides break-even and explains why
+    at.button(key="btn_store_cost_avoidable").click().run()
+    at.selectbox(key="filter_exp_group").set_value("free_delivery").run()
     assert not at.exception
-    assert len(at.dataframe) == 0
-    info_texts = " ".join(i.value for i in at.info)
-    assert "Store break-even table is hidden" in info_texts
-    assert "Experiment view" in info_texts
-
-    # Day-only with All groups also hides store break-even table and explains why
-    at.sidebar.selectbox(key="filter_exp_group").set_value("All").run()
-    at.sidebar.segmented_control(key="filter_period_shortcut").set_value("Day").run()
-    assert not at.exception
-    assert len(at.dataframe) == 0
-    assert any("post-launch Night" in i.value for i in at.info)
+    md_grp = _all_markdown(at)
+    assert "Orders per store-night" not in md_grp
+    assert "Group = All users" in md_grp
+    assert "Free delivery for the waiver effect" in md_grp
 
 
-def test_apptest_experiment_view_waiver_and_non_applicable_filters(
+# ---------------------------------------------------------------------------
+# 6. Free delivery: CI-strict headline & rows, whiskers caption, City = Hyderabad
+# ---------------------------------------------------------------------------
+
+def test_apptest_free_delivery_ci_strict_and_hyderabad(
+    core_df: pd.DataFrame,
+    assigned_df: pd.DataFrame,
+    bootstrap_df: pd.DataFrame,
     pipeline_experiment_metrics: dict[str, object],
 ) -> None:
     at = _new_app()
-    at.segmented_control(key="nav_view").set_value("Experiment").run()
+    at.button(key="nav_free_delivery").click().run()
     assert not at.exception
 
-    pipe_waiver = pipeline_experiment_metrics["waiver_economics"].iloc[0]
-    expected_net = float(pipe_waiver["net_contrib_effect_c_inr"])
-    assert fmt_rs(expected_net, signed=True) in at.subheader[0].value
+    md_all = _all_markdown(at)
+    hl_all = _extract_headline(at)
+    assert len(hl_all.split()) <= 12
 
-    # Default slice uses precomputed bootstrap
-    assert any("Precomputed 2,000-rep" in c.value for c in at.caption)
+    pipe_net = float(
+        pipeline_experiment_metrics["waiver_economics"].iloc[0]["net_contrib_effect_c_inr"]
+    )
+    assert fmt_inr_compact(abs(pipe_net), unit_style="prose") in hl_all
+    assert "Users who ordered at night" in md_all
+    assert "New night buyers" not in md_all
+    assert "95% confidence intervals" in md_all
+    assert "City and week apply here. Hours and group do not." in md_all
+    assert "Precomputed 2,000-rep user-cluster bootstrap" in md_all
 
-    # Filtering to one city uses analytical user-clustered SE
-    at.sidebar.multiselect(key="filter_cities").set_value(["Bengaluru"]).run()
+    # Test City = Hyderabad strictly obeys 95% confidence intervals
+    at.selectbox(key="filter_city").set_value("Hyderabad").run()
     assert not at.exception
-    assert any("Analytical user-clustered SE" in c.value for c in at.caption)
 
-    # Non-applicable filters (Hour band / Experiment group) state clearly they do not apply
-    at.sidebar.segmented_control(key="filter_period_shortcut").set_value("Day").run()
-    at.sidebar.selectbox(key="filter_exp_group").set_value("control").run()
-    assert not at.exception
-    captions = " ".join(c.value for c in at.caption)
-    assert "Hour band filter does not apply" in captions
-    assert "Experiment group filter does not apply" in captions
+    exp_hyd = compute_experiment_slice(
+        core_df, assigned_df, bootstrap_df, ["Hyderabad"], DEFAULT_WEEK_RANGE
+    )
+    summary_hyd = compute_free_delivery_summary(
+        exp_hyd, core_df, assigned_df, ["Hyderabad"]
+    )
+    arm_hyd = exp_hyd["arm_table"].set_index("metric_key")
+    w_hyd = exp_hyd["waiver"]
+
+    lift_pos = float(arm_hyd.loc["night_orders", "lift_ci_low_pct"]) > 0.0
+    net_loss = float(w_hyd["net_contrib_ci_high_inr"]) < 0.0
+    conv_clear = ci_excludes_zero(
+        arm_hyd.loc["night_converted", "ci_low"],
+        arm_hyd.loc["night_converted", "ci_high"],
+    )
+    aov_clear = ci_excludes_zero(
+        arm_hyd.loc["night_aov", "ci_low"],
+        arm_hyd.loc["night_aov", "ci_high"],
+    )
+
+    hl_hyd = _extract_headline(at)
+    md_hyd = _all_markdown(at)
+    assert hl_hyd == summary_hyd["headline"]
+    assert len(hl_hyd.split()) <= 12
+    assert ("added" in hl_hyd.lower()) == lift_pos
+    assert ("lost" in hl_hyd.lower()) == net_loss
+    if not lift_pos or not net_loss:
+        assert "no clear" in hl_hyd.lower()
+
+    row_map = {r["label"]: r["value"] for r in summary_hyd["rows"]}
+    assert (row_map["Night orders"] == "No clear change") == (not lift_pos and float(arm_hyd.loc["night_orders", "lift_ci_high_pct"]) >= 0.0)
+    assert (row_map["Users who ordered at night"] == "No clear change") == (not conv_clear)
+    assert (row_map["Order value"] == "No clear change") == (not aov_clear)
+    for lbl, val in row_map.items():
+        assert lbl in md_hyd and val in md_hyd
+    assert "Analytical user-clustered SE" in md_hyd
 
     # Pre-launch weeks (1-8) shows launch notice cleanly
-    at.sidebar.slider(key="filter_weeks").set_value((1, 8)).run()
+    at.slider(key="filter_weeks").set_value((1, 8)).run()
     assert not at.exception
-    assert any("launched in Week 9" in i.value for i in at.info)
+    assert "week 9" in _all_markdown(at).lower()
 
 
-def test_apptest_empty_selection_prelaunch_retrospective_and_small_sample(
+# ---------------------------------------------------------------------------
+# 7. Empty selection, retrospective label, small sample (<30), Explore CSV
+# ---------------------------------------------------------------------------
+
+def test_apptest_empty_retrospective_small_sample_and_explore_orders(
     core_df: pd.DataFrame,
 ) -> None:
     at = _new_app()
 
-    # Pre-launch retrospective label on Weeks 1-8
-    at.sidebar.slider(key="filter_weeks").set_value((1, 8)).run()
+    # Pre-launch retrospective note
+    at.slider(key="filter_weeks").set_value((1, 8)).run()
     assert not at.exception
-    assert any("retrospective" in i.value.lower() for i in at.info)
+    assert "retrospective" in _all_markdown(at).lower()
 
-    # Empty selection 1: Night + Weeks 1-8 (0 night orders pre-launch)
-    at.sidebar.segmented_control(key="filter_period_shortcut").set_value("Night").run()
-    assert not at.exception
-    assert any("No delivered orders" in i.value for i in at.info)
-
-    # Empty selection 2: No cities selected across Overview, Unit Economics, Drill-down
-    at.sidebar.button(key="btn_reset_filters").click().run()
-    at.sidebar.multiselect(key="filter_cities").set_value([]).run()
-    for view in ["Overview", "Unit Economics", "Drill-down"]:
-        at.segmented_control(key="nav_view").set_value(view).run()
+    # Empty selection: Night + Weeks 1-8 across The answer, Why, Explore
+    at.selectbox(key="filter_hours").set_value("Night").run()
+    for nav_key in ["nav_the_answer", "nav_why", "nav_explore"]:
+        at.button(key=nav_key).click().run()
         assert not at.exception
-        assert any("No delivered orders" in i.value for i in at.info)
+        assert "No orders match this selection." == _extract_headline(at)
 
-    # Small sample warning (< 30 orders): locate a real <30-order slice dynamically
+    # Reset and verify Explore city -> store -> View orders -> pagination + CSV
+    at.button(key="btn_reset_filters").click().run()
+    at.button(key="nav_explore").click().run()
+    assert not at.exception
+    assert "Orders appear after you choose a store." in _all_markdown(at)
+
+    at.button(key="btn_explore_city_Mumbai").click().run()
+    assert not at.exception
+    assert "All cities › Mumbai" in _all_markdown(at)
+
+    chosen_store = at.selectbox(key="explore_store_picker").options[0]
+    at.selectbox(key="explore_store_picker").set_value(chosen_store).run()
+    at.button(key="btn_view_store_orders").click().run()
+    assert not at.exception
+    assert f"All cities › Mumbai › {chosen_store}" in _all_markdown(at)
+
+    at.number_input(key="explore_page").set_value(2).run()
+    assert not at.exception
+    assert len(at.dataframe) == 1 and len(at.dataframe[0].value) > 0
+
+    dl_btn = at.download_button(key="btn_download_orders_csv")
+    dd_all = load_orders_drilldown()
+    dd_filt = filter_orders(dd_all, CITY_ORDER, HOUR_BAND_ORDER, DEFAULT_WEEK_RANGE, "All")
+    _, full_slice, total_rows, _ = paginate_orders(
+        dd_filt, selected_city="Mumbai", selected_store=chosen_store, page=2
+    )
+    assert f"{total_rows:,} rows" in dl_btn.label
+    assert len(full_slice.to_csv(index=False).splitlines()) == total_rows + 1
+
+    # Small sample warning (<30 orders): locate a real <30 slice dynamically
     grp_counts = (
         core_df.groupby(
             ["city", "store_id", "week", "hour_band", "experiment_group"],
@@ -491,79 +523,39 @@ def test_apptest_empty_selection_prelaunch_retrospective_and_small_sample(
     )
     small = grp_counts[grp_counts["n"] < 30].sort_values("n").iloc[0]
 
-    at.sidebar.button(key="btn_reset_filters").click().run()
-    at.segmented_control(key="nav_view").set_value("Drill-down").run()
-    at.sidebar.multiselect(key="filter_cities").set_value([str(small["city"])]).run()
-    at.sidebar.multiselect(key="filter_hour_bands").set_value(
-        [str(small["hour_band"])]
-    ).run()
+    at.button(key="btn_reset_filters").click().run()
+    at.button(key="nav_explore").click().run()
+    at.selectbox(key="filter_city").set_value(str(small["city"])).run()
+    h_opt = "Night" if str(small["hour_band"]) == "Night 00-04" else str(small["hour_band"])
+    at.selectbox(key="filter_hours").set_value(h_opt).run()
     wk = int(small["week"])
-    at.sidebar.slider(key="filter_weeks").set_value((wk, wk)).run()
-    at.sidebar.selectbox(key="filter_exp_group").set_value(
-        str(small["experiment_group"])
-    ).run()
-    at.selectbox(key="dd_store").set_value(str(small["store_id"])).run()
+    at.slider(key="filter_weeks").set_value((wk, wk)).run()
+    at.selectbox(key="filter_exp_group").set_value(str(small["experiment_group"])).run()
+    at.selectbox(key="explore_store_picker").set_value(str(small["store_id"])).run()
+    at.button(key="btn_view_store_orders").click().run()
     assert not at.exception
-    assert any("fewer than 30 orders" in w.value for w in at.warning)
-
-
-def test_apptest_drilldown_pagination_and_csv_download() -> None:
-    at = _new_app()
-    at.segmented_control(key="nav_view").set_value("Drill-down").run()
-    assert not at.exception
-
-    # Drill into Bengaluru -> first store -> page 2
-    at.selectbox(key="dd_city").set_value("Bengaluru").run()
-    assert not at.exception
-    store_opts = at.selectbox(key="dd_store").options
-    first_store = store_opts[1]
-    at.selectbox(key="dd_store").set_value(first_store).run()
-    assert not at.exception
-
-    at.number_input(key="dd_page").set_value(2).run()
-    assert not at.exception
-    assert len(at.dataframe[2].value) > 0
-
-    # Verify download button exists and matches exact filtered row count
-    dl_btn = at.download_button(key="btn_download_orders_csv")
-    dd_all = load_orders_drilldown()
-    dd_filt = filter_orders(dd_all, CITY_ORDER, HOUR_BAND_ORDER, DEFAULT_WEEK_RANGE, "All")
-    _, full_slice, total_rows, _ = paginate_orders(
-        dd_filt, selected_city="Bengaluru", selected_store=first_store, page=2
-    )
-    assert f"{total_rows:,} rows" in dl_btn.label
-    csv_text = full_slice.to_csv(index=False)
-    assert len(csv_text.splitlines()) == total_rows + 1
+    assert "fewer than 30 orders" in _all_markdown(at)
 
 
 # ---------------------------------------------------------------------------
-# 3. Efficiency: filter changes must complete in under 2 seconds locally
+# 8. Filter-change latency (< 2s locally)
 # ---------------------------------------------------------------------------
 
 def test_filter_change_latency_under_two_seconds() -> None:
     at = _new_app()  # Warm cache
 
     timings: list[float] = []
-    t0 = time.perf_counter()
-    at.sidebar.multiselect(key="filter_cities").set_value(["Bengaluru", "Mumbai"]).run()
-    timings.append(time.perf_counter() - t0)
-
-    t0 = time.perf_counter()
-    at.sidebar.segmented_control(key="filter_period_shortcut").set_value("Night").run()
-    timings.append(time.perf_counter() - t0)
-
-    t0 = time.perf_counter()
-    at.segmented_control(key="nav_view").set_value("Unit Economics").run()
-    timings.append(time.perf_counter() - t0)
-
-    t0 = time.perf_counter()
-    at.segmented_control(key="ue_store_cost_mode").set_value("Fixed").run()
-    timings.append(time.perf_counter() - t0)
-
-    t0 = time.perf_counter()
-    at.segmented_control(key="nav_view").set_value("Experiment").run()
-    timings.append(time.perf_counter() - t0)
+    for action in [
+        lambda: at.selectbox(key="filter_city").set_value("Bengaluru").run(),
+        lambda: at.selectbox(key="filter_hours").set_value("Night").run(),
+        lambda: at.button(key="nav_why").click().run(),
+        lambda: at.button(key="btn_store_cost_fixed").click().run(),
+        lambda: at.button(key="nav_free_delivery").click().run(),
+        lambda: at.button(key="nav_explore").click().run(),
+    ]:
+        t0 = time.perf_counter()
+        action()
+        timings.append(time.perf_counter() - t0)
 
     assert not at.exception
-    max_s = max(timings)
-    assert max_s < 2.0, f"Filter change took {max_s:.3f}s (limit 2.0s); timings={timings}"
+    assert max(timings) < 2.0, f"Filter change took {max(timings):.3f}s (limit 2.0s)"

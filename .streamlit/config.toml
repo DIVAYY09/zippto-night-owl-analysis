@@ -1,13 +1,8 @@
-[theme.light]
-primaryColor = "#4F46E5"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F6F7F9"
-textColor = "#111827"
-borderColor = "#E5E7EB"
-
-[theme.dark]
-primaryColor = "#818CF8"
-backgroundColor = "#0F1117"
-secondaryBackgroundColor = "#1A1D24"
-textColor = "#F3F4F6"
-borderColor = "#2D313B"
+[theme]
+base = "light"
+primaryColor = "#454E9E"
+backgroundColor = "#E9EBEE"
+secondaryBackgroundColor = "#F5F6F8"
+textColor = "#2B303A"
+borderColor = "#D3D7DE"
+font = "IBM Plex Sans:https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"

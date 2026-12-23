@@ -33,11 +33,29 @@ HOUR_BAND_ORDER = [
 NIGHT_BANDS = ["Night 00-04"]
 DAY_BANDS = ["Morning 04-12", "Afternoon 12-17", "Evening 17-21", "Late 21-24"]
 PERIOD_SHORTCUT_OPTIONS = ["All", "Night", "Day", "Custom"]
+HOURS_FILTER_OPTIONS = [
+    "All",
+    "Night",
+    "Day",
+    "Morning 04-12",
+    "Afternoon 12-17",
+    "Evening 17-21",
+    "Late 21-24",
+]
+HOURS_FILTER_LABELS = {
+    "All": "Hours: All",
+    "Night": "Hours: Night (00–04)",
+    "Day": "Hours: Day (04–24)",
+    "Morning 04-12": "Hours: Morning 04–12",
+    "Afternoon 12-17": "Hours: Afternoon 12–17",
+    "Evening 17-21": "Hours: Evening 17–21",
+    "Late 21-24": "Hours: Late 21–24",
+}
 EXP_GROUP_OPTIONS = ["All", "free_delivery", "control"]
 EXP_GROUP_LABELS = {
-    "All": "All groups",
-    "free_delivery": "Free delivery (Rs 0 night)",
-    "control": "Control (Rs 25 night)",
+    "All": "All users",
+    "free_delivery": "Free delivery",
+    "control": "Control (₹25)",
 }
 
 WEEK_1_START = date(2026, 8, 3)
@@ -50,12 +68,17 @@ NIGHT_STORE_COST_PER_NIGHT = 2300.0
 CONTROL_NIGHT_FEE_INR = 25.0
 GROSS_MARGIN_RATE = 0.22
 
-# Two accents legible in both Light and Dark themes (no hard-coded text/surface colors).
-NIGHT_COLOR = "#6366F1"
-DAY_COLOR = "#D97706"
-POSITIVE_COLOR = "#0D9488"
-NEGATIVE_COLOR = "#DC2626"
-NEUTRAL_COLOR = "#64748B"
+# Editorial light-only palette (no pure white anywhere).
+BG_COLOR = "#E9EBEE"
+SURFACE_COLOR = "#F5F6F8"
+TEXT_COLOR = "#2B303A"
+MUTED_COLOR = "#5C6470"
+BORDER_COLOR = "#D3D7DE"
+NIGHT_COLOR = "#454E9E"
+DAY_COLOR = "#80591C"
+POSITIVE_COLOR = "#3F6B52"
+NEGATIVE_COLOR = "#A3463A"
+NEUTRAL_COLOR = "#6B7280"
 
 CORE_COLUMNS = [
     "customer_id",
@@ -284,6 +307,99 @@ def fmt_pct(val: float | None, decimals: int = 2, signed: bool = False) -> str:
     return f"{val:+.{decimals}f}%" if signed else f"{val:.{decimals}f}%"
 
 
+def hours_option_to_bands(option: str) -> list[str]:
+    """Map the compact Hours dropdown value (All, Night, Day, or one band) to hour bands."""
+    if option == "All":
+        return list(HOUR_BAND_ORDER)
+    if option in ("Night", "Night 00-04"):
+        return list(NIGHT_BANDS)
+    if option == "Day":
+        return list(DAY_BANDS)
+    if option in HOUR_BAND_ORDER:
+        return [option]
+    return list(HOUR_BAND_ORDER)
+
+
+def week_range_pill_label(week_start: int, week_end: int) -> str:
+    """Compact filter-row label matching mockup phrasing."""
+    if (week_start, week_end) == (9, 16):
+        return "Weeks 9–16, since launch"
+    if (week_start, week_end) == (1, 8):
+        return "Weeks 1–8, pre-launch"
+    if (week_start, week_end) == (1, 16):
+        return "Weeks 1–16, all weeks"
+    if week_start == week_end:
+        return f"Week {week_start}"
+    return f"Weeks {week_start}–{week_end}"
+
+
+def period_table_label(week_start: int, week_end: int) -> str:
+    """Short left header for the Night/Day summary table on The answer."""
+    if (week_start, week_end) == (9, 16):
+        return "Since launch"
+    if (week_start, week_end) == (1, 8):
+        return "Pre-launch"
+    if (week_start, week_end) == (1, 16):
+        return "All 16 weeks"
+    if week_start == week_end:
+        return f"Week {week_start}"
+    return f"Weeks {week_start}–{week_end}"
+
+
+def fmt_inr(val: float | None, decimals: int = 2, signed: bool = False) -> str:
+    """Format currency with Rupee symbol (₹) and typographic minus (−)."""
+    if val is None or pd.isna(val):
+        return "-"
+    if signed:
+        prefix = "+" if val > 0 else ("−" if val < 0 else "")
+        return f"{prefix}₹{abs(val):,.{decimals}f}"
+    if val < 0:
+        return f"−₹{abs(val):,.{decimals}f}"
+    return f"₹{val:,.{decimals}f}"
+
+
+def fmt_inr_compact(val: float | None, unit_style: str = "short") -> str:
+    """Format large INR amounts in Indian crore/lakh units (short: Cr/L; prose: crore/lakh)."""
+    if val is None or pd.isna(val):
+        return "-"
+    av = abs(val)
+    sign = "−" if val < 0 else ""
+    cr_unit = "Cr" if unit_style == "short" else "crore"
+    lakh_unit = "L" if unit_style == "short" else "lakh"
+    if av >= 1e7:
+        return f"{sign}₹{av / 1e7:,.2f} {cr_unit}"
+    if av >= 1e5:
+        dec = 1 if (unit_style == "short" and av >= 1e6) else 2
+        return f"{sign}₹{av / 1e5:,.{dec}f} {lakh_unit}"
+    return f"{sign}₹{av:,.0f}"
+
+
+def fmt_receipt_num(val: float | None, signed: bool = False) -> str:
+    """Format a per-order receipt number without repeating ₹ (e.g., 475.08, −10.84, +11.58)."""
+    if val is None or pd.isna(val):
+        return "-"
+    if abs(val) < 1e-9:
+        return "0.00"
+    if signed:
+        prefix = "+" if val > 0 else "−"
+        return f"{prefix}{abs(val):,.2f}"
+    if val < 0:
+        return f"−{abs(val):,.2f}"
+    return f"{val:,.2f}"
+
+
+def fmt_pct_1(val: float | None, signed: bool = False) -> str:
+    """Format percentage to 1 decimal place."""
+    if val is None or pd.isna(val):
+        return "-"
+    if signed:
+        if abs(val) < 0.05:
+            return "0.0%"
+        prefix = "+" if val > 0 else "−"
+        return f"{prefix}{abs(val):.1f}%"
+    return f"{val:.1f}%"
+
+
 def fmt_p_value(p: float | None) -> str:
     if p is None or pd.isna(p):
         return "-"
@@ -390,6 +506,168 @@ def compute_weekly_trend(
     )
     return grouped[["week", "period", "orders", "contribution_per_order"]].reset_index(
         drop=True
+    )
+
+
+def compute_receipt_comparison(df: pd.DataFrame) -> dict[str, dict[str, float] | None]:
+    """Build per-order receipt breakdowns for Night and Day (None when absent)."""
+    out: dict[str, dict[str, float] | None] = {"night": None, "day": None}
+    for key, scope in [("night", "Night"), ("day", "Day")]:
+        wf = compute_unit_economics_waterfall(df, "Avoidable", scope)
+        if wf["orders"] == 0:
+            continue
+        tbl = wf["table"].set_index("step")["amount"]
+        out[key] = {
+            "order_value": float(tbl["GMV"]),
+            "discount": float(tbl["Discount"]),
+            "cost_of_goods": float(tbl["Goods cost (78%)"]),
+            "delivery_fee": float(tbl["Delivery fee"]),
+            "rider": float(tbl["Rider cost"]),
+            "packaging": float(tbl["Packaging"]),
+            "night_store_cost": float(tbl["Night store cost"]),
+            "left_over": float(tbl["Contribution"]),
+        }
+    return out
+
+
+def build_answer_headline(metrics: dict[str, Any]) -> tuple[str, str]:
+    """Return (headline <=12 words & 1 figure, concise subline) for The answer view."""
+    if metrics["total_orders"] == 0:
+        return ("No orders match this selection.", "Adjust or reset the filters above.")
+
+    night = metrics["night"]
+    day = metrics["day"]
+    if night is not None and day is not None:
+        nc = night["contribution_per_order"]
+        verb = "loses" if nc < 0 else "earns"
+        headline = f"Each night order {verb} {fmt_inr(abs(nc))}."
+        dc = day["contribution_per_order"]
+        d_verb = "earn" if dc >= 0 else "lose"
+        subline = (
+            f"Day orders {d_verb} {fmt_inr(abs(dc))}. "
+            "The receipt shows where the night money goes."
+        )
+        return headline, subline
+
+    if night is not None:
+        nc = night["contribution_per_order"]
+        verb = "loses" if nc < 0 else "earns"
+        return (
+            f"Each night order {verb} {fmt_inr(abs(nc))}.",
+            "Night hours only. Day is shown as '-' below.",
+        )
+
+    assert day is not None
+    dc = day["contribution_per_order"]
+    verb = "earns" if dc >= 0 else "loses"
+    return (
+        f"Each day order {verb} {fmt_inr(abs(dc))}.",
+        "Day hours only. Night is shown as '-' below.",
+    )
+
+
+def compute_why_city_table(
+    df: pd.DataFrame,
+    store_cost_mode: str = "Avoidable",
+) -> dict[str, Any]:
+    """Compute city-level night (or day-only fallback) breakdown + overall break-even orders/store-night."""
+    if df.empty:
+        return {
+            "is_night_focus": True,
+            "table": pd.DataFrame(),
+            "overall_breakeven": float("nan"),
+            "night_contrib_before_store": float("nan"),
+            "night_store_cost_per_order": float("nan"),
+            "night_contrib_after_store": float("nan"),
+        }
+
+    night_df = df.loc[df["is_night"]]
+    is_night_focus = not night_df.empty
+    target = night_df if is_night_focus else df
+    contrib_col = (
+        "contribution" if store_cost_mode == "Avoidable" else "contrib_before_store"
+    )
+
+    rows: list[dict[str, Any]] = []
+    for city, sub in target.groupby("city", observed=True):
+        n = len(sub)
+        if n == 0:
+            continue
+        sn = int(sub.groupby(["store_id", "order_date"], observed=True).ngroups) if is_night_focus else 0
+        orders_per_sn = float(n) / sn if sn > 0 else float("nan")
+        rows.append(
+            {
+                "city": str(city),
+                "orders": int(n),
+                "store_nights": sn,
+                "orders_per_store_night": orders_per_sn,
+                "contribution_per_order": float(sub[contrib_col].sum()) / n,
+                "contrib_before_store_per_order": float(sub["contrib_before_store"].sum()) / n,
+                "store_cost_per_order": float(sub["night_store_cost"].sum()) / n,
+            }
+        )
+    tbl = pd.DataFrame(rows)
+    if not tbl.empty:
+        tbl = tbl.sort_values(
+            ["contribution_per_order", "city"], ascending=[False, True]
+        ).reset_index(drop=True)
+
+    if is_night_focus:
+        n_tot = len(night_df)
+        pre_sc = float(night_df["contrib_before_store"].sum()) / n_tot
+        sc_po = float(night_df["night_store_cost"].sum()) / n_tot
+        after_sc = float(night_df["contribution"].sum()) / n_tot
+        be = NIGHT_STORE_COST_PER_NIGHT / pre_sc if pre_sc > 0 else float("nan")
+    else:
+        pre_sc = float("nan")
+        sc_po = 0.0
+        after_sc = float("nan")
+        be = float("nan")
+
+    return {
+        "is_night_focus": is_night_focus,
+        "table": tbl,
+        "overall_breakeven": be,
+        "night_contrib_before_store": pre_sc,
+        "night_store_cost_per_order": sc_po,
+        "night_contrib_after_store": after_sc,
+    }
+
+
+def build_why_headline(
+    why_data: dict[str, Any],
+    df: pd.DataFrame,
+    store_cost_mode: str = "Avoidable",
+) -> tuple[str, str]:
+    """Return (headline <=12 words & 1 figure, subline) for the Why view."""
+    if df.empty:
+        return ("No orders match this selection.", "Adjust or reset the filters above.")
+
+    if why_data["is_night_focus"]:
+        pre_sc = why_data["night_contrib_before_store"]
+        sc_po = why_data["night_store_cost_per_order"]
+        after_sc = why_data["night_contrib_after_store"]
+        if store_cost_mode == "Avoidable":
+            if after_sc < 0:
+                headline = f"Night store cost leaves each night order losing {fmt_inr(abs(after_sc))}."
+            else:
+                headline = f"Night orders earn {fmt_inr(after_sc)} each after store cost."
+            subline = (
+                f"Before store cost a night order earns {fmt_inr(pre_sc)}, "
+                f"against {fmt_inr(sc_po)} in store cost."
+            )
+            return headline, subline
+        verb = "earns" if pre_sc >= 0 else "loses"
+        return (
+            f"Without store cost, each night order {verb} {fmt_inr(abs(pre_sc))}.",
+            f"Fixed night store cost ({fmt_inr(sc_po)} per order) is excluded.",
+        )
+
+    day_c = float(df["contribution"].sum()) / len(df)
+    verb = "earn" if day_c >= 0 else "lose"
+    return (
+        f"Selected day orders {verb} {fmt_inr(abs(day_c))} each.",
+        "Night store cost applies only to night orders (00:00–04:00).",
     )
 
 
@@ -1047,6 +1325,162 @@ def compute_experiment_slice(
     }
 
 
+def ci_excludes_zero(low: float | None, high: float | None) -> bool:
+    """True strictly when a 95% confidence interval does not contain zero."""
+    if low is None or high is None or pd.isna(low) or pd.isna(high):
+        return False
+    return bool(low > 0.0 or high < 0.0)
+
+
+def compute_free_delivery_summary(
+    exp: dict[str, Any],
+    orders_df: pd.DataFrame,
+    assigned_df: pd.DataFrame,
+    cities: list[str],
+) -> dict[str, Any]:
+    """Build CI-strict headline, 4 plain summary rows, and early-vs-late decay text."""
+    if exp.get("status") == "no_post_launch":
+        return {
+            "headline": "Free delivery started in week 9; no post-launch orders.",
+            "rows": [],
+            "decay_caption": "",
+        }
+    if exp.get("status") != "ok":
+        return {
+            "headline": "No orders match this selection.",
+            "rows": [],
+            "decay_caption": "",
+        }
+
+    arm = exp["arm_table"].set_index("metric_key")
+    w = exp["waiver"]
+
+    ord_r = arm.loc["night_orders"]
+    conv_r = arm.loc["night_converted"]
+    aov_r = arm.loc["night_aov"]
+
+    lift_lo = float(ord_r["lift_ci_low_pct"])
+    lift_hi = float(ord_r["lift_ci_high_pct"])
+    lift_val = float(ord_r["lift_pct"])
+    lift_pos = pd.notna(lift_lo) and lift_lo > 0.0
+    lift_neg = pd.notna(lift_hi) and lift_hi < 0.0
+
+    conv_clear = ci_excludes_zero(conv_r["ci_low"], conv_r["ci_high"])
+    aov_clear = ci_excludes_zero(aov_r["ci_low"], aov_r["ci_high"])
+
+    net_c = float(w["net_contrib_effect_c_inr"])
+    net_lo = float(w["net_contrib_ci_low_inr"])
+    net_hi = float(w["net_contrib_ci_high_inr"])
+    net_loss = pd.notna(net_hi) and net_hi < 0.0
+    net_gain = pd.notna(net_lo) and net_lo > 0.0
+
+    money_prose = fmt_inr_compact(abs(net_c), unit_style="prose")
+
+    # CI-strict 1-sentence headline (<=12 words, <=1 figure)
+    if lift_pos and net_loss:
+        headline = f"Free delivery added night orders but lost {money_prose}."
+    elif lift_pos and net_gain:
+        headline = f"Free delivery added night orders and earned {money_prose}."
+    elif lift_pos:
+        headline = (
+            f"Free delivery lifted night orders {fmt_pct_1(lift_val, signed=True)}; "
+            "no clear money change."
+        )
+    elif lift_neg and net_loss:
+        headline = f"Free delivery cut night orders and lost {money_prose}."
+    elif lift_neg and net_gain:
+        headline = f"Free delivery cut night orders and earned {money_prose}."
+    elif lift_neg:
+        headline = (
+            f"Free delivery cut night orders {fmt_pct_1(abs(lift_val))}; "
+            "no clear money change."
+        )
+    elif net_loss:
+        headline = f"Free delivery lost {money_prose}, with no clear order change."
+    elif net_gain:
+        headline = f"Free delivery earned {money_prose}, with no clear order change."
+    else:
+        headline = "Free delivery shows no clear change in orders or money."
+
+    # 4 plain rows strictly following 95% confidence intervals
+    row_orders_val = (
+        fmt_pct_1(lift_val, signed=True)
+        if (lift_pos or lift_neg)
+        else "No clear change"
+    )
+    row_users_val = (
+        fmt_pct_1(float(conv_r["lift_pct"]), signed=True)
+        if conv_clear and pd.notna(conv_r["lift_pct"])
+        else "No clear change"
+    )
+    row_aov_val = (
+        fmt_inr(float(aov_r["diff"]), decimals=2, signed=True)
+        if aov_clear
+        else "No clear change"
+    )
+    if net_loss:
+        money_label = "Money lost"
+        money_val = money_prose
+    elif net_gain:
+        money_label = "Money earned"
+        money_val = money_prose
+    else:
+        money_label = "Money impact"
+        money_val = "No clear change"
+
+    rows = [
+        {"label": "Night orders", "value": row_orders_val},
+        {"label": "Users who ordered at night", "value": row_users_val},
+        {"label": "Order value", "value": row_aov_val},
+        {"label": money_label, "value": money_val},
+    ]
+
+    # Dynamic early (Weeks 9-10) vs late (Weeks 13-16) pooled lift caption when both are in range
+    eff_s, eff_e = exp["eff_weeks"]
+    decay_caption = ""
+    if eff_s <= 9 and eff_e >= 16:
+        n_free = exp["n_free"]
+        n_ctrl = exp["n_control"]
+        sub = orders_df.loc[
+            orders_df["since_launch"]
+            & orders_df["is_night"]
+            & orders_df["city"].isin(cities)
+        ]
+        early_sub = sub[sub["week"].isin([9, 10])]
+        late_sub = sub[sub["week"].isin([13, 14, 15, 16])]
+        ef = early_sub.loc[early_sub["experiment_group"] == "free_delivery"].groupby("customer_code").size().to_numpy(dtype=float) / 2.0
+        ec = early_sub.loc[early_sub["experiment_group"] == "control"].groupby("customer_code").size().to_numpy(dtype=float) / 2.0
+        lf = late_sub.loc[late_sub["experiment_group"] == "free_delivery"].groupby("customer_code").size().to_numpy(dtype=float) / 4.0
+        lc = late_sub.loc[late_sub["experiment_group"] == "control"].groupby("customer_code").size().to_numpy(dtype=float) / 4.0
+        e_st = _welch_from_active(ef, n_free, ec, n_ctrl, compute_lift=True)
+        l_st = _welch_from_active(lf, n_free, lc, n_ctrl, compute_lift=True)
+        if pd.notna(e_st["lift_pct"]) and pd.notna(l_st["lift_pct"]):
+            decay_caption = (
+                f"The extra orders faded from {e_st['lift_pct']:.1f}% in weeks 9–10 "
+                f"to {l_st['lift_pct']:.1f}% in weeks 13–16."
+            )
+
+    return {
+        "headline": headline,
+        "rows": rows,
+        "decay_caption": decay_caption,
+        "lift_above_zero": lift_pos,
+        "lift_below_zero": lift_neg,
+        "net_below_zero": net_loss,
+        "net_above_zero": net_gain,
+    }
+
+
+def build_explore_headline(df: pd.DataFrame) -> str:
+    """Return a 1-sentence <=12-word headline with 1 figure for Explore."""
+    n = len(df)
+    if n == 0:
+        return "No orders match this selection."
+    c = float(df["contribution"].sum()) / n
+    verb = "earn" if c >= 0 else "lose"
+    return f"Selected orders {verb} {fmt_inr(abs(c))} each; pick a city below."
+
+
 def build_experiment_headline(exp: dict[str, Any]) -> str:
     """Generate a dynamic one-line executive answer for the Experiment view."""
     if exp.get("status") != "ok":
@@ -1085,6 +1519,12 @@ def _group_drilldown_summary(
         gross_gmv = float(sub["gmv"].sum())
         net_gmv = float(sub["net_gmv"].sum())
         contrib = float(sub["contribution"].sum())
+        night_sub = sub.loc[sub["is_night"]]
+        night_contrib_po = (
+            float(night_sub["contribution"].sum()) / len(night_sub)
+            if len(night_sub) > 0
+            else float("nan")
+        )
         _, _, repeat_pct = _repeat_stats_from_codes(
             sub["customer_code"].to_numpy()
         )
@@ -1097,6 +1537,7 @@ def _group_drilldown_summary(
                 "net_gmv": net_gmv,
                 "aov": gross_gmv / n,
                 "contribution_per_order": contrib / n,
+                "night_contribution_per_order": night_contrib_po,
                 "repeat_rate_pct": repeat_pct,
                 "on_time_pct": 100.0 * float(sub["is_on_time"].mean()),
             }
@@ -1187,19 +1628,25 @@ def _apply_clean_layout(
     *,
     y_title: str = "",
     x_title: str = "",
-    height: int = 340,
+    height: int = 320,
     show_legend: bool = True,
 ) -> go.Figure:
-    """Apply minimal transparent styling so Streamlit's native Light/Dark theme styles text & grids."""
+    """Apply minimal light-only editorial styling matching #E9EBEE canvas and IBM Plex Sans."""
     fig.update_layout(
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="IBM Plex Sans, sans-serif", color=TEXT_COLOR, size=12),
         height=height,
-        margin=dict(l=12, r=12, t=36, b=16),
+        margin=dict(l=8, r=8, t=28, b=24),
         showlegend=show_legend,
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
-        xaxis=dict(title=x_title, showgrid=False),
-        yaxis=dict(title=y_title, zeroline=True),
+        xaxis=dict(title=x_title, showgrid=False, linecolor=BORDER_COLOR),
+        yaxis=dict(
+            title=y_title,
+            gridcolor=BORDER_COLOR,
+            zeroline=True,
+            zerolinecolor=BORDER_COLOR,
+        ),
         hovermode="x unified",
     )
     return fig
@@ -1213,8 +1660,8 @@ def make_weekly_trend_figure(
     """Weekly Night vs Day trend chart with vertical Launch (Week 9) marker."""
     fig = go.Figure()
     y_col = "orders" if metric_mode == "Orders" else "contribution_per_order"
-    y_title = "Delivered orders" if metric_mode == "Orders" else "Contribution / order (Rs)"
-    hover_fmt = "%{y:,}" if metric_mode == "Orders" else "Rs %{y:,.2f}"
+    y_title = "Delivered orders" if metric_mode == "Orders" else "Left over per order (₹)"
+    hover_fmt = "%{y:,}" if metric_mode == "Orders" else "₹%{y:,.2f}"
 
     for period, color in [("Night", NIGHT_COLOR), ("Day", DAY_COLOR)]:
         sub = weekly_df[weekly_df["period"] == period]
@@ -1226,7 +1673,7 @@ def make_weekly_trend_figure(
                 y=sub[y_col],
                 mode="lines+markers",
                 name=period,
-                line=dict(color=color, width=2.5),
+                line=dict(color=color, width=2.4),
                 marker=dict(size=6, color=color),
                 hovertemplate=f"{period}: {hover_fmt}<extra></extra>",
             )
@@ -1237,14 +1684,85 @@ def make_weekly_trend_figure(
         fig.add_vline(
             x=LAUNCH_WEEK,
             line_dash="dash",
-            line_color=NEUTRAL_COLOR,
-            line_width=1.5,
-            annotation_text="Launch (Wk 9)",
+            line_color=MUTED_COLOR,
+            line_width=1.3,
+            annotation_text="Launch (Week 9)",
             annotation_position="top right",
+            annotation_font_color=MUTED_COLOR,
         )
 
-    _apply_clean_layout(fig, y_title=y_title, x_title="Week (Launch = Week 9)")
+    _apply_clean_layout(fig, y_title=y_title, x_title="Week", height=300)
     fig.update_xaxes(dtick=1)
+    return fig
+
+
+def make_weekly_lift_bar_figure(weekly_lift_df: pd.DataFrame) -> go.Figure:
+    """Vertical weekly lift bars in Night indigo with thin 95% CI whiskers and 1-dec labels."""
+    x_labels = [f"Week {int(w)}" for w in weekly_lift_df["week"]]
+    y_vals = weekly_lift_df["lift_pct"].to_numpy(dtype=float)
+    ci_lo = weekly_lift_df["lift_ci_low_pct"].to_numpy(dtype=float)
+    ci_hi = weekly_lift_df["lift_ci_high_pct"].to_numpy(dtype=float)
+    err_plus = np.maximum(0.0, ci_hi - y_vals)
+    err_minus = np.maximum(0.0, y_vals - ci_lo)
+
+    fig = go.Figure(
+        go.Bar(
+            x=x_labels,
+            y=y_vals,
+            marker=dict(color=NIGHT_COLOR, line=dict(width=0)),
+            error_y=dict(
+                type="data",
+                symmetric=False,
+                array=err_plus,
+                arrayminus=err_minus,
+                color=MUTED_COLOR,
+                thickness=1.2,
+                width=4,
+            ),
+            customdata=np.stack(
+                [ci_lo, ci_hi, weekly_lift_df["p_value"].to_numpy(dtype=float)],
+                axis=-1,
+            ),
+            hovertemplate=(
+                "%{x}<br>Extra orders: %{y:+.1f}%<br>"
+                "95% CI: [%{customdata[0]:+.1f}%, %{customdata[1]:+.1f}%]<br>"
+                "p = %{customdata[2]:.4f}<extra></extra>"
+            ),
+        )
+    )
+
+    # Place 1-decimal percentage labels cleanly above the upper whisker (or below negative bars)
+    y_max_top = float(np.nanmax(np.maximum(y_vals, ci_hi))) if len(y_vals) else 40.0
+    y_min_bot = float(np.nanmin(np.minimum(y_vals, ci_lo))) if len(y_vals) else 0.0
+    span = max(y_max_top - min(0.0, y_min_bot), 10.0)
+    pad = 0.06 * span
+
+    for lbl, yv, hi, lo in zip(x_labels, y_vals, ci_hi, ci_lo):
+        if np.isnan(yv):
+            continue
+        text_str = f"{0.0:.1f}%" if abs(yv) < 0.05 else f"{yv:.1f}%"
+        y_pos = max(yv, hi if np.isfinite(hi) else yv) + pad
+        fig.add_annotation(
+            x=lbl,
+            y=y_pos,
+            text=text_str,
+            showarrow=False,
+            font=dict(family="IBM Plex Sans, sans-serif", size=11, color=MUTED_COLOR),
+            yanchor="bottom",
+        )
+
+    fig.add_hline(y=0.0, line_color=BORDER_COLOR, line_width=1.2)
+    _apply_clean_layout(fig, height=290, show_legend=False)
+    fig.update_layout(
+        margin=dict(l=4, r=4, t=22, b=28),
+        hovermode="closest",
+        bargap=0.22,
+    )
+    fig.update_xaxes(showline=False, tickfont=dict(size=12, color=MUTED_COLOR))
+    fig.update_yaxes(
+        visible=False,
+        range=[min(-2.0, y_min_bot - pad), y_max_top + 2.4 * pad],
+    )
     return fig
 
 
@@ -1325,16 +1843,16 @@ def make_city_hour_heatmap_figure(
             customdata=hover_grid,
             hovertemplate="%{customdata}<extra></extra>",
             colorscale=[
-                [0.0, "#B91C1C"],
-                [0.35, "#F87171"],
-                [0.5, "#94A3B8"],
-                [0.65, "#2DD4BF"],
-                [1.0, "#0F766E"],
+                [0.0, "#A3463A"],
+                [0.35, "#D99B93"],
+                [0.5, "#E9EBEE"],
+                [0.65, "#93B8A2"],
+                [1.0, "#3F6B52"],
             ],
             zmid=0.0,
             zmin=-max_abs,
             zmax=max_abs,
-            colorbar=dict(title="Rs / order"),
+            colorbar=dict(title="₹ / order"),
         )
     )
     _apply_clean_layout(fig, height=320, show_legend=False)
