@@ -21,6 +21,8 @@ APP_DATA_DIR = REPO_ROOT / "app" / "data"
 ORDERS_FACT_PATH = APP_DATA_DIR / "orders_fact.parquet"
 ASSIGNED_COUNTS_PATH = APP_DATA_DIR / "experiment_assigned_counts.parquet"
 BOOTSTRAP_PATH = APP_DATA_DIR / "experiment_bootstrap.parquet"
+FORECAST_PATH = APP_DATA_DIR / "forecast.parquet"
+FORECAST_BACKTEST_PATH = APP_DATA_DIR / "forecast_backtest.parquet"
 
 CITY_ORDER = ["Bengaluru", "Mumbai", "Gurugram", "Hyderabad"]
 HOUR_BAND_ORDER = [
@@ -210,6 +212,35 @@ def load_experiment_bootstrap(path: Path = BOOTSTRAP_PATH) -> pd.DataFrame:
         ).fetchdf()
     finally:
         con.close()
+
+
+def load_forecast_data(path: Path = FORECAST_PATH) -> pd.DataFrame:
+    """Load precomputed daily night-order actuals and 28-day forecasts by city."""
+    con = duckdb.connect(":memory:")
+    try:
+        df = con.execute(
+            f"SELECT city, date, kind, value, lo95, hi95, model "
+            f"FROM read_parquet('{_sql_path(path)}') ORDER BY city, date"
+        ).fetchdf()
+    finally:
+        con.close()
+    df["date"] = pd.to_datetime(df["date"])
+    return df
+
+
+def load_forecast_backtest(path: Path = FORECAST_BACKTEST_PATH) -> pd.DataFrame:
+    """Load precomputed 14-day holdout backtest summary by city and model."""
+    con = duckdb.connect(":memory:")
+    try:
+        df = con.execute(
+            f"SELECT * FROM read_parquet('{_sql_path(path)}')"
+        ).fetchdf()
+    finally:
+        con.close()
+    for dcol in ["train_start", "train_end", "holdout_start", "holdout_end"]:
+        if dcol in df.columns:
+            df[dcol] = pd.to_datetime(df[dcol])
+    return df
 
 
 # ---------------------------------------------------------------------------
@@ -1953,4 +1984,141 @@ def make_waiver_decomp_figure(waiver: dict[str, Any]) -> go.Figure:
         show_legend=False,
     )
     fig.update_layout(hovermode="closest")
+    return fig
+
+
+def build_forecast_headline(
+    forecast_df: pd.DataFrame,
+    backtest_df: pd.DataFrame,
+    city: str,
+) -> tuple[str, str]:
+    """Generate an editorial <=12-word headline and subline for the Forecast view."""
+    sub = forecast_df[(forecast_df["city"] == city) & (forecast_df["kind"] == "forecast")]
+    if sub.empty:
+        return (f"No forecast available for {city}.", "")
+
+    mean_daily = float(sub["value"].mean())
+    total_28d = float(sub["value"].sum())
+    start_dt = pd.Timestamp(sub["date"].min())
+    end_dt = pd.Timestamp(sub["date"].max())
+    sel_rows = backtest_df[
+        (backtest_df["city"] == "All cities") & (backtest_df["is_selected"].astype(bool))
+    ]
+    model_label = (
+        str(sel_rows["model_label"].iloc[0])
+        if not sel_rows.empty
+        else str(sub["model"].iloc[0])
+    )
+    pooled_mae = float(sel_rows["mae"].iloc[0]) if not sel_rows.empty else float("nan")
+
+    headline = f"{city}: about {int(round(mean_daily)):,} night orders a day expected"
+    subline = (
+        f"28-day forecast ({start_dt.strftime('%d %b')} – {end_dt.strftime('%d %b %Y')}), "
+        f"{total_28d:,.0f} point total. Model: {model_label} "
+        f"(selected on pooled 14-day holdout MAE: {pooled_mae:.2f} orders/day)."
+    )
+    return headline, subline
+
+
+def make_forecast_figure(forecast_df: pd.DataFrame, city: str) -> go.Figure:
+    """Actual daily night orders + 28-day forecast with 95% shaded prediction band."""
+    sub = forecast_df[forecast_df["city"] == city].sort_values("date")
+    actual = sub[sub["kind"] == "actual"]
+    fc = sub[sub["kind"] == "forecast"]
+
+    fig = go.Figure()
+
+    if not fc.empty:
+        # Shaded 95% daily prediction interval band
+        fig.add_trace(
+            go.Scatter(
+                x=fc["date"],
+                y=fc["hi95"],
+                mode="lines",
+                line=dict(width=0),
+                showlegend=False,
+                hoverinfo="skip",
+                name="95% upper",
+            )
+        )
+        fig.add_trace(
+            go.Scatter(
+                x=fc["date"],
+                y=fc["lo95"],
+                mode="lines",
+                line=dict(width=0),
+                fill="tonexty",
+                fillcolor="rgba(69, 78, 158, 0.16)",
+                name="95% daily interval",
+                hoverinfo="skip",
+            )
+        )
+
+    if not actual.empty:
+        fig.add_trace(
+            go.Scatter(
+                x=actual["date"],
+                y=actual["value"],
+                mode="lines",
+                name="Actual",
+                line=dict(color=TEXT_COLOR, width=2.0),
+                hovertemplate="%{x|%d %b %Y}<br>Actual: %{y:.0f} night orders<extra></extra>",
+            )
+        )
+
+    if not fc.empty:
+        fig.add_trace(
+            go.Scatter(
+                x=fc["date"],
+                y=fc["value"],
+                mode="lines",
+                name="Forecast",
+                line=dict(color=NIGHT_COLOR, width=2.4),
+                customdata=np.stack(
+                    [
+                        fc["lo95"].to_numpy(dtype=float),
+                        fc["hi95"].to_numpy(dtype=float),
+                    ],
+                    axis=-1,
+                ),
+                hovertemplate=(
+                    "%{x|%d %b %Y}<br>Forecast: %{y:.1f} night orders<br>"
+                    "95% interval: [%{customdata[0]:.0f}, %{customdata[1]:.0f}]"
+                    "<extra></extra>"
+                ),
+            )
+        )
+
+    if not actual.empty:
+        cutoff = pd.Timestamp(actual["date"].max())
+        cutoff_iso = cutoff.strftime("%Y-%m-%d")
+        fig.add_shape(
+            type="line",
+            x0=cutoff_iso,
+            x1=cutoff_iso,
+            y0=0,
+            y1=1,
+            yref="paper",
+            line=dict(color=MUTED_COLOR, width=1.3, dash="dash"),
+        )
+        fig.add_annotation(
+            x=cutoff_iso,
+            y=1.0,
+            yref="paper",
+            text=f"Last data ({cutoff.strftime('%d %b')})",
+            showarrow=False,
+            xanchor="right",
+            xshift=-6,
+            yanchor="top",
+            font=dict(family="IBM Plex Sans, sans-serif", size=11, color=MUTED_COLOR),
+        )
+
+    _apply_clean_layout(
+        fig,
+        y_title="Delivered night orders / day",
+        x_title="",
+        height=340,
+        show_legend=True,
+    )
+    fig.update_yaxes(rangemode="tozero")
     return fig

@@ -18,6 +18,15 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from src.ask import (
+    ASK_MAX_QUESTION_CHARS,
+    ASK_MAX_SESSION_CALLS,
+    ASK_PRESETS,
+    answer_natural_language_question,
+    create_locked_ask_connection,
+    get_groq_config,
+    run_preset_question,
+)
 from src.dashboard import (
     BG_COLOR,
     BORDER_COLOR,
@@ -40,6 +49,7 @@ from src.dashboard import (
     TEXT_COLOR,
     build_answer_headline,
     build_explore_headline,
+    build_forecast_headline,
     build_why_headline,
     compute_city_hour_heatmap,
     compute_drilldown_city_table,
@@ -61,9 +71,12 @@ from src.dashboard import (
     hours_option_to_bands,
     load_experiment_assigned_counts,
     load_experiment_bootstrap,
+    load_forecast_backtest,
+    load_forecast_data,
     load_orders_core,
     load_orders_drilldown,
     make_city_hour_heatmap_figure,
+    make_forecast_figure,
     make_weekly_lift_bar_figure,
     make_weekly_trend_figure,
     paginate_orders,
@@ -72,7 +85,7 @@ from src.dashboard import (
     week_range_pill_label,
 )
 
-VIEW_OPTIONS = ["The answer", "Why", "Free delivery", "Explore"]
+VIEW_OPTIONS = ["The answer", "Why", "Free delivery", "Explore", "Forecast", "Ask"]
 PAGE_SIZE = 50
 
 st.set_page_config(
@@ -150,13 +163,19 @@ def _inject_styles() -> None:
             padding-bottom: 0;
             margin-bottom: 0.25rem;
         }}
+        .st-key-zno_nav_bar > div,
+        .st-key-zno_nav_bar [data-testid="stElementContainer"] {{
+            flex: 0 0 auto !important;
+            width: auto !important;
+            max-width: none !important;
+        }}
         .st-key-zno_nav_bar button {{
             white-space: nowrap !important;
             overflow: visible !important;
             text-overflow: clip !important;
             width: auto !important;
             min-width: max-content !important;
-            padding: 0.35rem 0.15rem 0.5rem 0.15rem !important;
+            padding: 0.35rem 0.2rem 0.5rem 0.2rem !important;
             min-height: 2.1rem !important;
             border-radius: 0 !important;
             background-color: transparent !important;
@@ -166,7 +185,51 @@ def _inject_styles() -> None:
             white-space: nowrap !important;
             overflow: visible !important;
             text-overflow: clip !important;
-            font-size: 0.95rem !important;
+            font-size: 0.94rem !important;
+        }}
+        /* Prevent preset & city switcher buttons from truncating at 900px or 1280px */
+        .st-key-zno_ask_presets > div,
+        .st-key-zno_ask_presets [data-testid="stElementContainer"],
+        .st-key-zno_forecast_cities > div,
+        .st-key-zno_forecast_cities [data-testid="stElementContainer"] {{
+            flex: 0 0 auto !important;
+            width: auto !important;
+            max-width: none !important;
+        }}
+        .st-key-zno_ask_presets button,
+        .st-key-zno_ask_presets button p,
+        .st-key-zno_forecast_cities button,
+        .st-key-zno_forecast_cities button p {{
+            white-space: nowrap !important;
+            overflow: visible !important;
+            text-overflow: clip !important;
+            min-width: max-content !important;
+        }}
+        /* Ask text input surface */
+        div[data-testid="stTextInput"] input {{
+            background-color: {SURFACE_COLOR} !important;
+            border-color: {BORDER_COLOR} !important;
+            color: {TEXT_COLOR} !important;
+        }}
+        .zno-ask-scalar {{
+            background-color: {SURFACE_COLOR};
+            border: 1px solid {BORDER_COLOR};
+            border-radius: 6px;
+            padding: 0.85rem 1.15rem;
+            margin: 0.35rem 0 0.65rem 0;
+            display: inline-block;
+            font-variant-numeric: tabular-nums;
+        }}
+        .zno-ask-scalar-label {{
+            font-size: 0.84rem;
+            color: {MUTED_COLOR};
+            margin-bottom: 0.2rem;
+        }}
+        .zno-ask-scalar-val {{
+            font-size: 1.7rem;
+            font-weight: 600;
+            color: {TEXT_COLOR};
+            line-height: 1.2;
         }}
         .st-key-zno_nav_bar button[data-testid="stBaseButton-primary"] {{
             color: {TEXT_COLOR} !important;
@@ -424,6 +487,21 @@ def get_experiment_bootstrap() -> pd.DataFrame:
     return load_experiment_bootstrap()
 
 
+@st.cache_data(show_spinner=False)
+def get_forecast_data() -> pd.DataFrame:
+    return load_forecast_data()
+
+
+@st.cache_data(show_spinner=False)
+def get_forecast_backtest() -> pd.DataFrame:
+    return load_forecast_backtest()
+
+
+@st.cache_resource(show_spinner=False)
+def get_ask_connection():
+    return create_locked_ask_connection()
+
+
 # ---------------------------------------------------------------------------
 # State management & navigation callbacks
 # ---------------------------------------------------------------------------
@@ -440,6 +518,11 @@ def _init_state() -> None:
         "explore_city": CITY_ORDER[0],
         "explore_store": None,
         "explore_page": 1,
+        "forecast_city": CITY_ORDER[0],
+        "ask_question_input": "",
+        "ask_result": None,
+        "ask_api_calls": 0,
+        "ask_verified_model": None,
     }
     for k, v in defaults.items():
         if k not in st.session_state:
@@ -476,6 +559,20 @@ def _set_explore_store() -> None:
         st.session_state["explore_page"] = 1
 
 
+def _set_forecast_city(city: str) -> None:
+    st.session_state["forecast_city"] = city
+
+
+def _run_ask_preset(preset_id: str) -> None:
+    con = get_ask_connection()
+    st.session_state["ask_result"] = run_preset_question(con, preset_id)
+
+
+def _clear_ask_result() -> None:
+    st.session_state["ask_result"] = None
+    st.session_state["ask_question_input"] = ""
+
+
 def _reset_filters() -> None:
     st.session_state["filter_city"] = "All"
     st.session_state["filter_hours"] = "All"
@@ -504,6 +601,8 @@ def _render_top_bar() -> str:
         ("Why", "nav_why"),
         ("Free delivery", "nav_free_delivery"),
         ("Explore", "nav_explore"),
+        ("Forecast", "nav_forecast"),
+        ("Ask", "nav_ask"),
     ]
     with st.container(key="zno_nav_bar", horizontal=True, wrap=True, gap="medium"):
         for label, key in nav_specs:
@@ -1453,6 +1552,331 @@ def render_explore(df_core_filtered: pd.DataFrame, filters: dict[str, object]) -
 
 
 # ---------------------------------------------------------------------------
+# View 5: Forecast (28-day precomputed night demand forecast by city)
+# ---------------------------------------------------------------------------
+
+def render_forecast() -> None:
+    forecast_df = get_forecast_data()
+    backtest_df = get_forecast_backtest()
+
+    available_cities = [
+        c for c in CITY_ORDER if c in set(forecast_df["city"].astype(str).unique())
+    ]
+    if not available_cities:
+        _render_headline("No forecast data available.")
+        st.markdown(
+            '<div class="zno-alert">'
+            "Run scripts/run_pipeline.py to precompute forecast.parquet and forecast_backtest.parquet."
+            "</div>",
+            unsafe_allow_html=True,
+        )
+        return
+
+    if st.session_state.get("forecast_city") not in available_cities:
+        st.session_state["forecast_city"] = available_cities[0]
+    active_city = str(st.session_state["forecast_city"])
+
+    headline, subline = build_forecast_headline(forecast_df, backtest_df, active_city)
+    _render_headline(headline, subline)
+
+    st.markdown(
+        '<p class="zno-note">'
+        "Global filters do not apply here. Forecast is precomputed from all 56 post-launch "
+        "days (28 Sep – 22 Nov 2026) of delivered night orders assuming current fees and stores."
+        "</p>",
+        unsafe_allow_html=True,
+    )
+
+    with st.container(
+        key="zno_forecast_cities",
+        horizontal=True,
+        wrap=True,
+        gap="small",
+        vertical_alignment="center",
+    ):
+        st.markdown(
+            '<div class="zno-section-label" style="margin:0 0.35rem 0 0;">City</div>',
+            unsafe_allow_html=True,
+        )
+        for c_name in available_cities:
+            st.button(
+                c_name,
+                key=f"btn_forecast_city_{c_name}",
+                type="primary" if c_name == active_city else "secondary",
+                on_click=_set_forecast_city,
+                args=(c_name,),
+                width="content",
+            )
+
+    st.plotly_chart(
+        make_forecast_figure(forecast_df, active_city),
+        theme=None,
+        width="stretch",
+    )
+
+    # Weekly point totals for active_city (no summed intervals)
+    city_fc = forecast_df[
+        (forecast_df["city"] == active_city) & (forecast_df["kind"] == "forecast")
+    ].sort_values("date")
+    if not city_fc.empty:
+        wk_rows_html = []
+        for idx in range(0, len(city_fc), 7):
+            chunk = city_fc.iloc[idx : idx + 7]
+            wk_num = 17 + idx // 7
+            d_start = pd.Timestamp(chunk["date"].iloc[0]).strftime("%d %b")
+            d_end = pd.Timestamp(chunk["date"].iloc[-1]).strftime("%d %b %Y")
+            pt_total = float(chunk["value"].sum())
+            mean_day = float(chunk["value"].mean())
+            wk_rows_html.append(
+                f"<tr>"
+                f"<td>Week {wk_num} ({escape(d_start)} – {escape(d_end)})</td>"
+                f'<td class="num">{mean_day:.1f}</td>'
+                f'<td class="num">{pt_total:,.0f}</td>'
+                f"</tr>"
+            )
+        st.markdown(
+            '<div class="zno-section-label">4-week point totals (daily 95% intervals are shown above and in the daily table)</div>'
+            '<table class="zno-table zno-compact">'
+            "<thead><tr>"
+            "<th>Forecast week</th>"
+            '<th class="num">Mean / day</th>'
+            '<th class="num">Weekly point total</th>'
+            "</tr></thead>"
+            f'<tbody>{"".join(wk_rows_html)}</tbody>'
+            "</table>",
+            unsafe_allow_html=True,
+        )
+
+    # 14-day holdout backtest comparison table (all cities + pooled)
+    if not backtest_df.empty:
+        h_start = pd.Timestamp(backtest_df["holdout_start"].iloc[0]).strftime("%d %b")
+        h_end = pd.Timestamp(backtest_df["holdout_end"].iloc[0]).strftime("%d %b %Y")
+        bt_rows_html = []
+        for _, r in backtest_df.iterrows():
+            is_sel = bool(r["is_selected"])
+            is_all = str(r["city"]) == "All cities"
+            row_cls = ' class="zno-active-row"' if (is_all and is_sel) else ""
+            sel_tag = " (chosen)" if is_sel else ""
+            bt_rows_html.append(
+                f"<tr{row_cls}>"
+                f"<td>{escape(str(r['city']))}</td>"
+                f"<td>{escape(str(r['model_label']) + sel_tag)}</td>"
+                f'<td class="num">{float(r["mae"]):.2f}</td>'
+                f'<td class="num">{float(r["mape_pct"]):.2f}%</td>'
+                f'<td class="num">{float(r["coverage_95_pct"]):.1f}%</td>'
+                f"</tr>"
+            )
+        st.markdown(
+            f'<div class="zno-section-label">14-day holdout backtest ({escape(h_start)} – {escape(h_end)}; one model chosen on pooled MAE)</div>'
+            '<table class="zno-table zno-compact">'
+            "<thead><tr>"
+            "<th>City</th>"
+            "<th>Model</th>"
+            '<th class="num">MAE (orders/day)</th>'
+            '<th class="num">MAPE</th>'
+            '<th class="num">95% coverage</th>'
+            "</tr></thead>"
+            f'<tbody>{"".join(bt_rows_html)}</tbody>'
+            "</table>",
+            unsafe_allow_html=True,
+        )
+
+    # Collapsed daily forecast table with dates and 95% daily bounds
+    with st.expander(f"Show daily forecast for {active_city} ({len(city_fc)} days)", expanded=False):
+        day_rows_html = []
+        for _, r in city_fc.iterrows():
+            dt = pd.Timestamp(r["date"])
+            day_rows_html.append(
+                f"<tr>"
+                f"<td>{escape(dt.strftime('%d %b %Y'))}</td>"
+                f"<td>{escape(dt.strftime('%a'))}</td>"
+                f'<td class="num">{float(r["value"]):.1f}</td>'
+                f'<td class="num">{float(r["lo95"]):.1f}</td>'
+                f'<td class="num">{float(r["hi95"]):.1f}</td>'
+                f"</tr>"
+            )
+        st.markdown(
+            '<table class="zno-table zno-compact">'
+            "<thead><tr>"
+            "<th>Date</th>"
+            "<th>Day</th>"
+            '<th class="num">Forecast</th>'
+            '<th class="num">95% low</th>'
+            '<th class="num">95% high</th>'
+            "</tr></thead>"
+            f'<tbody>{"".join(day_rows_html)}</tbody>'
+            "</table>",
+            unsafe_allow_html=True,
+        )
+
+
+# ---------------------------------------------------------------------------
+# View 6: Ask ("Ask the data" via Groq + locked in-memory DuckDB)
+# ---------------------------------------------------------------------------
+
+def _format_scalar_value(val: object) -> str:
+    if val is None or pd.isna(val):
+        return "-"
+    if isinstance(val, bool):
+        return "Yes" if val else "No"
+    if isinstance(val, (int, np.integer)):
+        return f"{int(val):,}"
+    if isinstance(val, (float, np.floating)):
+        if abs(float(val)) >= 1000:
+            return f"{float(val):,.2f}"
+        return f"{float(val):.4f}".rstrip("0").rstrip(".")
+    return str(val)
+
+
+def render_ask() -> None:
+    _render_headline(
+        "Ask the data",
+        "Ask a plain-English question to generate one read-only DuckDB SELECT query, "
+        "or pick a preset below.",
+    )
+    st.markdown(
+        '<p class="zno-note">'
+        "Global filters do not apply here. Queries run in memory against cleaned delivered "
+        "orders (Weeks 1–16) and all 42,000 assigned users. Only schema, definitions, and "
+        "your question are sent to Groq — never data rows or query results."
+        "</p>",
+        unsafe_allow_html=True,
+    )
+
+    api_key, groq_model = get_groq_config(st.secrets)
+    if not api_key or not groq_model:
+        st.markdown(
+            '<div class="zno-alert">'
+            "Free-text questions are unavailable because GROQ_API_KEY or GROQ_MODEL is not "
+            "configured in Streamlit secrets. The six preset questions below still work."
+            "</div>",
+            unsafe_allow_html=True,
+        )
+
+    # Six offline presets (fixed SQL, no API key needed)
+    st.markdown(
+        '<div class="zno-section-label">Preset questions (no API required)</div>',
+        unsafe_allow_html=True,
+    )
+    with st.container(key="zno_ask_presets", horizontal=True, wrap=True, gap="small"):
+        for preset in ASK_PRESETS:
+            st.button(
+                preset["label"],
+                key=f"btn_ask_preset_{preset['id']}",
+                on_click=_run_ask_preset,
+                args=(preset["id"],),
+                width="content",
+            )
+
+    # Free-text question form
+    with st.form("zno_ask_form", border=False):
+        q_col, btn_col = st.columns([5.2, 1.0], vertical_alignment="bottom")
+        with q_col:
+            question_text = st.text_input(
+                "Ask a question",
+                placeholder="e.g. Which hour band has the highest average order value since launch?",
+                max_chars=ASK_MAX_QUESTION_CHARS,
+                key="ask_question_input",
+            )
+        with btn_col:
+            submitted = st.form_submit_button("Ask", width="stretch")
+
+    if submitted:
+        calls_used = int(st.session_state.get("ask_api_calls", 0))
+        if calls_used >= ASK_MAX_SESSION_CALLS and api_key and groq_model:
+            st.session_state["ask_result"] = {
+                "status": "error",
+                "error_kind": "session_limit",
+                "message": (
+                    f"Session limit reached ({ASK_MAX_SESSION_CALLS} API questions). "
+                    "Use the preset questions above or reload the page."
+                ),
+                "question": question_text,
+            }
+        else:
+            con = get_ask_connection()
+            need_check = st.session_state.get("ask_verified_model") != groq_model
+            res = answer_natural_language_question(
+                con,
+                question_text,
+                api_key,
+                groq_model,
+                check_model=need_check,
+            )
+            if api_key and groq_model and res.get("error_kind") not in (
+                "invalid_input",
+                "missing_config",
+            ):
+                st.session_state["ask_api_calls"] = calls_used + 1
+                if res.get("error_kind") not in ("auth_error", "model_not_found", "network_error"):
+                    st.session_state["ask_verified_model"] = groq_model
+            st.session_state["ask_result"] = res
+
+    res = st.session_state.get("ask_result")
+    if res is None:
+        return
+
+    status = res.get("status")
+    if status == "unanswerable":
+        st.markdown(
+            f'<div class="zno-alert">'
+            f"<strong>Not answerable from this dataset:</strong> {escape(str(res.get('message') or ''))}"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+        return
+
+    if status == "error":
+        st.markdown(
+            f'<div class="zno-alert zno-alert-warn">'
+            f"{escape(str(res.get('message') or 'Could not run the query.'))}"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+        if res.get("sql"):
+            st.markdown('<div class="zno-section-label">SQL (not executed / failed)</div>', unsafe_allow_html=True)
+            st.code(str(res["sql"]), language="sql")
+        return
+
+    # Successful query result
+    df = res["df"]
+    if res.get("explanation"):
+        st.markdown(
+            f'<p class="zno-note">{escape(str(res["explanation"]))}</p>',
+            unsafe_allow_html=True,
+        )
+
+    if res["row_count"] == 0:
+        st.markdown(
+            '<div class="zno-alert">The query ran, but no rows matched.</div>',
+            unsafe_allow_html=True,
+        )
+    elif df.shape == (1, 1):
+        col_lbl = str(df.columns[0])
+        val_str = _format_scalar_value(df.iloc[0, 0])
+        st.markdown(
+            f'<div class="zno-ask-scalar">'
+            f'<div class="zno-ask-scalar-label">{escape(col_lbl)}</div>'
+            f'<div class="zno-ask-scalar-val">{escape(val_str)}</div>'
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+    else:
+        st.dataframe(df, width="stretch", hide_index=True)
+
+    if res.get("truncated"):
+        st.markdown(
+            f'<div class="zno-alert">'
+            f"Showing the first {int(res['max_rows'])} rows (output capped at {int(res['max_rows'])} rows)."
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+
+    st.markdown('<div class="zno-section-label">SQL executed</div>', unsafe_allow_html=True)
+    st.code(str(res["sql"]), language="sql")
+
+
+# ---------------------------------------------------------------------------
 # Main entry point (active-view-only dispatch)
 # ---------------------------------------------------------------------------
 
@@ -1460,8 +1884,16 @@ def main() -> None:
     _init_state()
     _inject_styles()
     active_view = _render_top_bar()
-    filters = _render_filter_row()
 
+    if active_view == "Forecast":
+        render_forecast()
+        return
+
+    if active_view == "Ask":
+        render_ask()
+        return
+
+    filters = _render_filter_row()
     orders_core = get_orders_core()
 
     if active_view == "Free delivery":

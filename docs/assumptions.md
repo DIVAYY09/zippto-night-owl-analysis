@@ -65,3 +65,23 @@ Every assumption below was verified against `AGENTS.md`, `data/questions.md`, an
 - There are no orders at 04:00-05:59 IST in this data, so the Morning band effectively starts at 06:00.
 - The forecast horizon is the four weeks after the last data date (22 November 2026).
 - Only 8 post-launch weeks exist, so long-run habit formation cannot be assessed.
+
+## Phase 5: Bonus Analyses (`src/bonus.py`, `src/forecast.py`, `src/ask.py`)
+
+1. **Night users' daytime ordering (Bonus Item 1)**
+   - **Headline observational estimate:** Night users are defined by `>= 1` delivered night order in **Weeks 9–10 only** (5,233 users) vs all other assigned users (36,767), comparing delivered day orders per user per week in **Weeks 11–16** (6 weeks) against **Weeks 1–8** (8 weeks) using Welch's two-sample difference-in-differences (95% CI). Separating the classification window (Weeks 9–10) from the outcome window (Weeks 11–16) avoids mechanical overlap, though the comparison remains observational due to self-selection.
+   - **Sensitivity check:** Classifying night users by `>= 1` night order anywhere in Weeks 9–16 (8,968 vs 33,032) and comparing Weeks 9–16 vs Weeks 1–8 selects directly on post-launch activity and is reported only as a sensitivity.
+   - **Causal evidence:** Reuses the Phase 3 ITT day-order guardrail (free delivery vs control across all 42,000 assigned users). No IV-style ratio is computed.
+
+2. **28-day night demand forecast (Bonus Item 2)**
+   - Daily delivered night orders per city across all 56 post-launch days (`2026-09-28` through `2026-11-22`).
+   - 14-day holdout (`2026-11-09` to `2026-11-22`) trained on 42 days (`2026-09-28` to `2026-11-08`), comparing a 7-day seasonal-naive baseline against `statsmodels` `ETSModel(error="add", trend="add", damped_trend=True, seasonal="add", seasonal_periods=7)`.
+   - One model is selected across all four cities by lower pooled holdout MAE (ties go to the simpler seasonal-naive baseline) and refitted on all 56 days to forecast **23 November – 20 December 2026** (28 days).
+   - 95% prediction intervals are computed per city per day only (`lo95` to `hi95`). Weekly and 28-day totals are reported as point sums because summing daily interval bounds does not produce valid aggregate intervals.
+   - Forecasts and backtest metrics are precomputed by `scripts/run_pipeline.py` into `app/data/forecast.parquet` and `app/data/forecast_backtest.parquet`.
+
+3. **"Ask the data" natural-language SQL (Bonus Item 3)**
+   - Uses the official `groq` Python SDK (`groq==1.7.0` pinned in `requirements.txt`), reading `GROQ_API_KEY` and `GROQ_MODEL` (`openai/gpt-oss-120b`, verified current on Groq docs) from `st.secrets`. `.streamlit/secrets.toml` is git-ignored and never read, printed, or logged by code or tests.
+   - Sends only table schemas (`orders`, `assigned_users`), `AGENTS.md` definitions, SQL rules, and the user's question (max 300 characters) to Groq — never data rows, query results, or secrets.
+   - Copies `orders_fact.parquet` and `experiment_assigned_counts.parquet` into memory in DuckDB, disables extension auto-install/auto-load, sets `memory_limit='512MB'` and `threads=2` before setting `enable_external_access=false` and `lock_configuration=true`.
+   - Enforces a single `SELECT` statement via `duckdb.extract_statements`, a 200-row output cap, a 10-second interrupt timer, and a 20-call per-session API limit. Six offline presets run fixed SQL through the same locked gate without requiring an API key.

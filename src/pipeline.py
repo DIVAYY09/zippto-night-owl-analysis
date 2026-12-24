@@ -10,12 +10,15 @@ from typing import Any
 import duckdb
 import pandas as pd
 
+from src.ask import get_ask_metadata
+from src.bonus import compute_night_user_day_orders, write_bonus_report
 from src.experiment import (
     BOOTSTRAP_REPS,
     BOOTSTRAP_SEED,
     compute_all_experiment_metrics,
 )
 from src.experiment_nb import build_and_execute_experiment_notebook
+from src.forecast import compute_night_forecast, export_forecast_data
 from src.metrics import compute_all_unit_economics, write_unit_economics_report
 from src.robustness_nb import build_and_execute_robustness_notebook
 
@@ -745,13 +748,16 @@ def run_full_pipeline(
     parquet_path: Path | None = None,
     assigned_counts_path: Path | None = None,
     bootstrap_path: Path | None = None,
+    forecast_path: Path | None = None,
+    backtest_path: Path | None = None,
     data_quality_path: Path | None = None,
     answers_path: Path | None = None,
     unit_economics_path: Path | None = None,
+    bonus_path: Path | None = None,
     robustness_nb_path: Path | None = None,
     experiment_nb_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Run cleaning, M1/M2/M3 reports, robustness & experiment (M4) notebooks, and Parquet export."""
+    """Run cleaning, M1-M4 + bonus reports/notebooks, and compact Parquet exports."""
     data_dir = data_dir or (REPO_ROOT / "data")
     parquet_path = parquet_path or (REPO_ROOT / "app" / "data" / "orders_fact.parquet")
     assigned_counts_path = assigned_counts_path or (
@@ -760,11 +766,14 @@ def run_full_pipeline(
     bootstrap_path = bootstrap_path or (
         parquet_path.parent / "experiment_bootstrap.parquet"
     )
+    forecast_path = forecast_path or (parquet_path.parent / "forecast.parquet")
+    backtest_path = backtest_path or (parquet_path.parent / "forecast_backtest.parquet")
     data_quality_path = data_quality_path or (REPO_ROOT / "reports" / "data_quality.md")
     answers_path = answers_path or (REPO_ROOT / "reports" / "answers.md")
     unit_economics_path = unit_economics_path or (
         REPO_ROOT / "reports" / "unit_economics.md"
     )
+    bonus_path = bonus_path or (REPO_ROOT / "reports" / "bonus.md")
     robustness_nb_path = robustness_nb_path or (
         REPO_ROOT / "notebooks" / "robustness.ipynb"
     )
@@ -780,14 +789,22 @@ def run_full_pipeline(
         question_results = run_questions(con)
         unit_economics = compute_all_unit_economics(con)
         experiment_metrics = compute_all_experiment_metrics(con)
+        bonus_day_orders = compute_night_user_day_orders(
+            con, experiment_metrics=experiment_metrics
+        )
+        forecast_res = compute_night_forecast(con)
 
         export_orders_fact(con, parquet_path)
         export_experiment_dashboard_data(
             con, experiment_metrics, assigned_counts_path, bootstrap_path
         )
+        export_forecast_data(con, forecast_res, forecast_path, backtest_path)
         write_data_quality_report(dq_metrics, data_quality_path)
         write_answers_report(question_results, answers_path)
         write_unit_economics_report(unit_economics, unit_economics_path)
+        write_bonus_report(
+            bonus_day_orders, forecast_res, get_ask_metadata(), bonus_path
+        )
         build_and_execute_robustness_notebook(unit_economics, robustness_nb_path)
         build_and_execute_experiment_notebook(experiment_metrics, experiment_nb_path)
 
@@ -796,15 +813,20 @@ def run_full_pipeline(
             "parquet_path": parquet_path,
             "assigned_counts_path": assigned_counts_path,
             "bootstrap_path": bootstrap_path,
+            "forecast_path": forecast_path,
+            "backtest_path": backtest_path,
             "data_quality_path": data_quality_path,
             "answers_path": answers_path,
             "unit_economics_path": unit_economics_path,
+            "bonus_path": bonus_path,
             "robustness_nb_path": robustness_nb_path,
             "experiment_nb_path": experiment_nb_path,
             "dq_metrics": dq_metrics,
             "question_results": question_results,
             "unit_economics": unit_economics,
             "experiment_metrics": experiment_metrics,
+            "bonus_day_orders": bonus_day_orders,
+            "forecast_res": forecast_res,
         }
     finally:
         con.close()

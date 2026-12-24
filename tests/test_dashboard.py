@@ -278,8 +278,15 @@ def test_apptest_the_answer_and_explore_reconcile_answers_md(
 def test_apptest_navigation_views_and_cta_buttons() -> None:
     at = _new_app()
 
-    # Visit all 4 views via top nav; clicking active nav button must never blank
-    for nav_key in ["nav_the_answer", "nav_why", "nav_free_delivery", "nav_explore"]:
+    # Visit all 6 views via top nav; clicking active nav button must never blank
+    for nav_key in [
+        "nav_the_answer",
+        "nav_why",
+        "nav_free_delivery",
+        "nav_explore",
+        "nav_forecast",
+        "nav_ask",
+    ]:
         at.button(key=nav_key).click().run()
         assert not at.exception
         hl = _extract_headline(at)
@@ -559,3 +566,40 @@ def test_filter_change_latency_under_two_seconds() -> None:
 
     assert not at.exception
     assert max(timings) < 2.0, f"Filter change took {max(timings):.3f}s (limit 2.0s)"
+
+
+# ---------------------------------------------------------------------------
+# 9. Forecast & Ask views render cleanly in the editorial style
+# ---------------------------------------------------------------------------
+
+def test_apptest_forecast_and_ask_views() -> None:
+    at = _new_app()
+
+    # Forecast view: global filters hidden, city switcher works, backtest & daily table present
+    at.button(key="nav_forecast").click().run()
+    assert not at.exception
+    assert len(at.selectbox) == 0, "Global filter bar should be hidden on Forecast view"
+    md_fc = _all_markdown(at)
+    assert "Bengaluru" in _extract_headline(at)
+    assert "14-day holdout backtest" in md_fc
+    assert "23 Nov 2026" in md_fc and "20 Dec 2026" in md_fc
+
+    for city in CITY_ORDER:
+        at.button(key=f"btn_forecast_city_{city}").click().run()
+        assert not at.exception
+        assert city in _extract_headline(at)
+
+    # Ask view: global filters hidden, 6 preset buttons work offline
+    at.button(key="nav_ask").click().run()
+    assert not at.exception
+    assert len(at.selectbox) == 0, "Global filter bar should be hidden on Ask view"
+    assert _extract_headline(at) == "Ask the data"
+    at.button(key="btn_ask_preset_q5_ontime_night_vs_day").click().run()
+    assert not at.exception
+    assert len(at.dataframe) == 1
+    assert any("is_on_time" in c.value for c in at.code)
+
+    # Switching back to The answer restores the global filter bar cleanly
+    at.button(key="nav_the_answer").click().run()
+    assert not at.exception
+    assert len(at.selectbox) >= 3

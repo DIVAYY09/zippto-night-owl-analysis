@@ -17,9 +17,12 @@ def main() -> None:
     print(f"Parquet written    : {summary['parquet_path']} ({parquet_mb:.2f} MB)")
     print(f"Assigned counts    : {summary['assigned_counts_path']}")
     print(f"Bootstrap cache    : {summary['bootstrap_path']}")
+    print(f"Forecast Parquet   : {summary['forecast_path']}")
+    print(f"Backtest Parquet   : {summary['backtest_path']}")
     print(f"Data quality (M1)  : {summary['data_quality_path']}")
     print(f"Unit economics (M2): {summary['unit_economics_path']}")
     print(f"Answers (M3)       : {summary['answers_path']}")
+    print(f"Bonus report       : {summary['bonus_path']}")
     print(f"Robustness nb      : {summary['robustness_nb_path']}")
     print(f"Experiment nb (M4) : {summary['experiment_nb_path']}")
 
