@@ -8,7 +8,7 @@ Submission for the India AI Open (Accio) Round 2, Data Analyst (Gen AI) track, B
 
 | Deliverable | Link |
 |---|---|
-| Live dashboard | [Open the dashboard](DASHBOARD_URL) |
+| Live dashboard | [Open the dashboard](https://zippto-night-owl-dy.streamlit.app/) |
 | Full report (PDF) | [reports/report.pdf](reports/report.pdf) |
 | CFO memo (1 page) | [reports/cfo_memo.md](reports/cfo_memo.md) |
 | Answers to the 12 questions, with SQL | [reports/answers.md](reports/answers.md) |
