@@ -1,19 +1,4 @@
-"""Build `reports/report.pdf` from generated project reports, SQL, and executed notebooks.
-
-All numbers, tables, SQL queries, and charts are loaded dynamically from:
-- `reports/cfo_memo.md`
-- `reports/data_quality.md`
-- `reports/unit_economics.md`
-- `reports/answers.md` and `sql/questions.sql`
-- `notebooks/experiment.ipynb` and `notebooks/robustness.ipynb`
-- `reports/decision_checks.md`
-- `reports/bonus.md`
-- `reports/ai_judgment.md`
-
-Embeds bundled Unicode TrueType fonts (`DejaVuSans` and `DejaVuSansMono` from
-`matplotlib`) and programmatically verifies that every character written into
-the PDF is supported by the embedded font's glyph table (zero box glyphs).
-"""
+"""Build `reports/report.pdf` from generated project reports, SQL, and executed notebooks."""
 
 from __future__ import annotations
 
@@ -78,9 +63,7 @@ FONT_MONO = "DejaVuSansMono"
 FONT_MONO_BOLD = "DejaVuSansMono-Bold"
 
 
-# ---------------------------------------------------------------------------
 # Font registration & Unicode glyph verification
-# ---------------------------------------------------------------------------
 
 
 def register_unicode_fonts() -> dict[str, Path]:
@@ -143,9 +126,7 @@ def verify_unicode_coverage(texts: list[str], font_paths: dict[str, Path]) -> No
         )
 
 
-# ---------------------------------------------------------------------------
 # Numbered canvas (running header + "Page X of Y" footer)
-# ---------------------------------------------------------------------------
 
 
 class NumberedCanvas(canvas.Canvas):
@@ -202,9 +183,7 @@ class NumberedCanvas(canvas.Canvas):
         self.restoreState()
 
 
-# ---------------------------------------------------------------------------
 # Paragraph styles
-# ---------------------------------------------------------------------------
 
 
 def build_styles() -> StyleSheet1:
@@ -372,9 +351,7 @@ def build_styles() -> StyleSheet1:
     return s
 
 
-# ---------------------------------------------------------------------------
 # Inline Markdown -> ReportLab XML markup
-# ---------------------------------------------------------------------------
 
 
 def md_inline_to_rl(text: str, code_size: float = 7.4) -> str:
@@ -423,9 +400,7 @@ def _strip_md_syntax(text: str) -> str:
     return t.strip()
 
 
-# ---------------------------------------------------------------------------
 # Smart anti-cutoff ReportLab table builder
-# ---------------------------------------------------------------------------
 
 
 def _min_token_width(
@@ -593,9 +568,7 @@ def make_table(
     return tbl
 
 
-# ---------------------------------------------------------------------------
 # Markdown block parser -> ReportLab flowables
-# ---------------------------------------------------------------------------
 
 
 def _split_md_row(line: str) -> list[str]:
@@ -804,9 +777,7 @@ def parse_markdown_to_flowables(
     return flowables
 
 
-# ---------------------------------------------------------------------------
 # Notebook HTML table & PNG chart extractors
-# ---------------------------------------------------------------------------
 
 
 class _HTMLTableParser(HTMLParser):
@@ -897,9 +868,7 @@ def extract_notebook_png(
     raise ValueError(f"No image/png output found in notebook cell {cell_idx}")
 
 
-# ---------------------------------------------------------------------------
 # Section builders
-# ---------------------------------------------------------------------------
 
 
 def _build_cover_section(styles: StyleSheet1, avail_width: float) -> list[Any]:
@@ -1344,9 +1313,7 @@ def _build_cfo_memo_section(
     return flowables
 
 
-# ---------------------------------------------------------------------------
 # Main PDF assembly
-# ---------------------------------------------------------------------------
 
 
 def build_report_pdf(output_path: Path = OUTPUT_PDF) -> Path:

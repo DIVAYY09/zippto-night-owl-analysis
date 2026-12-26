@@ -272,15 +272,7 @@ def create_locked_ask_connection(
     memory_limit: str = ASK_MEMORY_LIMIT,
     threads: int = ASK_THREADS,
 ) -> duckdb.DuckDBPyConnection:
-    """Copy dashboard Parquet tables into memory and lock down DuckDB configuration.
-
-    Order is strict:
-    1. Load `orders` and `assigned_users` as real in-memory tables (not views).
-    2. Disable extension auto-install/auto-load.
-    3. Set `memory_limit` and `threads` BEFORE locking configuration.
-    4. Set `enable_external_access = false`.
-    5. Set `lock_configuration = true` last so no SQL can undo restrictions.
-    """
+    """Copy dashboard Parquet tables into memory and lock down DuckDB configuration."""
     if not re.fullmatch(r"\d+(?:MB|GB|MiB|GiB)", str(memory_limit).strip()):
         raise ValueError(f"Invalid memory_limit specification: {memory_limit}")
     n_threads = int(threads)

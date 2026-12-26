@@ -210,8 +210,6 @@ def test_unmatched_refund_fails(tmp_path: Path) -> None:
 
 
 def test_empty_store_night_counted_in_total_store_cost(tmp_path: Path) -> None:
-    # Two night-enabled stores on 2026-09-28, but only SMUM00 gets a night order.
-    # Total night store cost must be 2 * 2300 = 4600, and Q6 must deduct all 4600.
     ds = _write_synthetic_dataset(
         tmp_path,
         orders_rows=[

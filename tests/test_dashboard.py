@@ -1,8 +1,4 @@
-"""Streamlit AppTest and metric reconciliation tests for the M5 editorial dashboard.
-
-All expected figures are read dynamically from pipeline outputs (`reports/answers.md`
-and `src/experiment.py` / `src/pipeline.py` DuckDB runs) — never hardcoded numbers.
-"""
+"""Streamlit AppTest and metric reconciliation tests for the M5 editorial dashboard."""
 
 from __future__ import annotations
 
@@ -115,9 +111,7 @@ def _extract_headline(at: AppTest) -> str:
     return m.group(1).strip()
 
 
-# ---------------------------------------------------------------------------
 # 1. Shared module reconciliation against answers.md (Q1-Q8, Q12) & M4 waiver
-# ---------------------------------------------------------------------------
 
 def test_reconcile_q1_to_q8_and_q12_via_shared_module(
     answers_md: dict[str, str],
@@ -210,9 +204,7 @@ def test_reconcile_q1_to_q8_and_q12_via_shared_module(
     assert exp_hyd["ratio_method_label"] == "Analytical user-clustered SE"
 
 
-# ---------------------------------------------------------------------------
 # 2. Rendered AppTest reconciliation (Q1-Q8) & no st.metric truncation/arrows
-# ---------------------------------------------------------------------------
 
 def test_apptest_the_answer_and_explore_reconcile_answers_md(
     core_df: pd.DataFrame,
@@ -271,9 +263,7 @@ def test_apptest_the_answer_and_explore_reconcile_answers_md(
         assert fmt_inr(r["night_contribution_per_order"], signed=True) in md_exp
 
 
-# ---------------------------------------------------------------------------
 # 3. Navigation, CTA buttons, all views, and <=12-word headlines
-# ---------------------------------------------------------------------------
 
 def test_apptest_navigation_views_and_cta_buttons() -> None:
     at = _new_app()
@@ -308,9 +298,7 @@ def test_apptest_navigation_views_and_cta_buttons() -> None:
     assert "Free vs paid (₹25)" in _all_markdown(at)
 
 
-# ---------------------------------------------------------------------------
 # 4. All filter values, Night/Day "-" rule, Reset
-# ---------------------------------------------------------------------------
 
 def test_apptest_all_filters_night_day_dash_and_reset() -> None:
     at = _new_app()
@@ -359,9 +347,7 @@ def test_apptest_all_filters_night_day_dash_and_reset() -> None:
     assert at.selectbox(key="filter_exp_group").value == "All"
 
 
-# ---------------------------------------------------------------------------
 # 5. Why view: Count night store cost? Yes/No & break-even gating
-# ---------------------------------------------------------------------------
 
 def test_apptest_why_store_cost_switch_and_breakeven_rules(
     core_df: pd.DataFrame,
@@ -394,9 +380,7 @@ def test_apptest_why_store_cost_switch_and_breakeven_rules(
     assert "Free delivery for the waiver effect" in md_grp
 
 
-# ---------------------------------------------------------------------------
 # 6. Free delivery: CI-strict headline & rows, whiskers caption, City = Hyderabad
-# ---------------------------------------------------------------------------
 
 def test_apptest_free_delivery_ci_strict_and_hyderabad(
     core_df: pd.DataFrame,
@@ -469,9 +453,7 @@ def test_apptest_free_delivery_ci_strict_and_hyderabad(
     assert "week 9" in _all_markdown(at).lower()
 
 
-# ---------------------------------------------------------------------------
 # 7. Empty selection, retrospective label, small sample (<30), Explore CSV
-# ---------------------------------------------------------------------------
 
 def test_apptest_empty_retrospective_small_sample_and_explore_orders(
     core_df: pd.DataFrame,
@@ -544,9 +526,7 @@ def test_apptest_empty_retrospective_small_sample_and_explore_orders(
     assert "fewer than 30 orders" in _all_markdown(at)
 
 
-# ---------------------------------------------------------------------------
 # 8. Filter-change latency (< 2s locally)
-# ---------------------------------------------------------------------------
 
 def test_filter_change_latency_under_two_seconds() -> None:
     at = _new_app()  # Warm cache
@@ -568,9 +548,7 @@ def test_filter_change_latency_under_two_seconds() -> None:
     assert max(timings) < 2.0, f"Filter change took {max(timings):.3f}s (limit 2.0s)"
 
 
-# ---------------------------------------------------------------------------
 # 9. Forecast & Ask views render cleanly in the editorial style
-# ---------------------------------------------------------------------------
 
 def test_apptest_forecast_and_ask_views() -> None:
     at = _new_app()

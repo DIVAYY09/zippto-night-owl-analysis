@@ -1,10 +1,4 @@
-"""Unit economics, break-even, robustness, and counterfactual metrics (Phase 2).
-
-All functions operate on the cleaned DuckDB connection created by
-`src.pipeline.load_raw_tables` + `src.pipeline.run_cleaning`, sourcing order-level
-rows from `orders_fact` and night store fixed costs from `store_nights` (so any
-empty store-nights are always included in totals).
-"""
+"""Unit economics, break-even, robustness, and counterfactual metrics (Phase 2)."""
 
 from __future__ import annotations
 
@@ -72,16 +66,7 @@ def _add_per_order_waterfall_columns(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def compute_waterfall(con: duckdb.DuckDBPyConnection) -> dict[str, pd.DataFrame]:
-    """Compute post-launch per-order and total-Rs waterfalls.
-
-    Returns a dict with four DataFrames:
-    - `night_vs_day`: Night vs Day overall (since launch)
-    - `by_hour_band`: 5 IST hour bands overall (since launch)
-    - `by_city_period`: City x (Night, Day) (since launch)
-    - `by_city_hour_band`: City x Hour Band (since launch)
-
-    Night store cost always comes from `store_nights` so empty store-nights count.
-    """
+    """Compute post-launch per-order and total-Rs waterfalls."""
     night_vs_day = con.execute(
         """
         WITH base AS (
@@ -259,15 +244,7 @@ def compute_waterfall(con: duckdb.DuckDBPyConnection) -> dict[str, pd.DataFrame]
 
 
 def compute_night_by_hour(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
-    """Compute night economics for IST hours 0, 1, 2, 3.
-
-    Includes:
-    - Orders and orders per store-night
-    - Contribution before store cost (per order and total Rs)
-    - Contribution after store cost using pre-allocated store-night cost from `orders_fact`
-    - Illustrative equal-hour store-cost split (Rs 2,300 / 4 = Rs 575 per store-hour)
-      showing which hours cover an equal 1/4 share of night store cost.
-    """
+    """Compute night economics for IST hours 0, 1, 2, 3."""
     sn_totals = con.execute(
         """
         SELECT
@@ -330,12 +307,7 @@ def compute_night_by_hour(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
 def compute_store_night_economics(
     con: duckdb.DuckDBPyConnection,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Compute store-level and city-level night economics and break-even orders/store-night.
-
-    Break-even orders per store-night is evaluated at the fees actually charged:
-        breakeven_orders_per_store_night = store_cost_per_night / contrib_before_store_per_order
-    Returns `(store_df, city_summary_df)`.
-    """
+    """Compute store-level and city-level night economics and break-even orders/store-night."""
     cost_params = _get_cost_params(con)
     store_cost_per_night = cost_params["night_store_cost_per_store_per_night_inr"]
 
@@ -713,14 +685,7 @@ def compute_robustness(con: duckdb.DuckDBPyConnection) -> dict[str, pd.DataFrame
 
 
 def compute_universal_fee_estimate(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
-    """Estimate night contribution if the Rs 25 delivery fee applied to all users.
-
-    Method (by city):
-    - Take control-group night demand per assigned user (`control_night_orders / control_users`)
-    - Scale to all assigned users in the city (`est_night_orders = all_users * control_orders_per_user`)
-    - Multiply by control-group contribution before store cost per night order
-    - Subtract unchanged city `store_nights` cost (16 stores x 56 nights x Rs 2,300)
-    """
+    """Estimate night contribution if the Rs 25 delivery fee applied to all users."""
     cp = _get_cost_params(con)
     store_cost_per_night = cp["night_store_cost_per_store_per_night_inr"]
 
@@ -871,10 +836,7 @@ def compute_universal_fee_estimate(con: duckdb.DuckDBPyConnection) -> pd.DataFra
 
 
 def compute_cancellation_rates(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
-    """Compute post-launch Night vs Day cancellation rates overall and by city.
-
-    Cancellation rate = cancelled_orders / (delivered_orders + cancelled_orders).
-    """
+    """Compute post-launch Night vs Day cancellation rates overall and by city."""
     city_df = con.execute(
         """
         WITH deliv AS (

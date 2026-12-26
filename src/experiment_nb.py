@@ -36,11 +36,7 @@ def build_and_execute_experiment_notebook(
     exp: dict[str, Any],
     output_path: Path,
 ) -> Path:
-    """Construct notebooks/experiment.ipynb, execute all cells, and save with static PNGs.
-
-    Uses a git-ignored repo-local `.cache/` directory for matplotlib/ipython/jupyter so
-    saved outputs contain zero warnings and zero local filesystem paths.
-    """
+    """Construct notebooks/experiment.ipynb, execute all cells, and save with static PNGs."""
     cache_root = REPO_ROOT / ".cache"
     mpl_cache = cache_root / "matplotlib"
     ipy_cache = cache_root / "ipython"

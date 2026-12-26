@@ -1,8 +1,4 @@
-"""Shared dashboard data loaders, metric calculations, headlines, and Plotly charts (M5).
-
-All metric logic lives here so `app/app.py` and `tests/test_dashboard.py` share one
-source of truth. Reads only compact Parquet files in `app/data/` (never raw `data/`).
-"""
+"""Shared dashboard data loaders, metric calculations, headlines, and Plotly charts (M5)."""
 
 from __future__ import annotations
 
@@ -134,9 +130,7 @@ def _sql_path(path: Path) -> str:
     return str(path.resolve()).replace("\\", "/").replace("'", "''")
 
 
-# ---------------------------------------------------------------------------
 # Compact Parquet loaders (projection via DuckDB, no pyarrow dependency)
-# ---------------------------------------------------------------------------
 
 def load_orders_core(path: Path = ORDERS_FACT_PATH) -> pd.DataFrame:
     """Load only columns needed by Overview, Unit Economics, Experiment, and City/Store rollups."""
@@ -243,9 +237,7 @@ def load_forecast_backtest(path: Path = FORECAST_BACKTEST_PATH) -> pd.DataFrame:
     return df
 
 
-# ---------------------------------------------------------------------------
 # Filter helpers & formatting
-# ---------------------------------------------------------------------------
 
 def shortcut_to_hour_bands(shortcut: str) -> list[str]:
     """Map All/Night/Day shortcut to canonical hour bands."""
@@ -439,9 +431,7 @@ def fmt_p_value(p: float | None) -> str:
     return f"{p:.4f}"
 
 
-# ---------------------------------------------------------------------------
 # Repeat rate & View 1: Overview
-# ---------------------------------------------------------------------------
 
 def _repeat_stats_from_codes(codes: np.ndarray) -> tuple[int, int, float]:
     """Compute (total_customers, repeat_customers, repeat_rate_pct) from integer customer codes."""
@@ -748,21 +738,14 @@ def build_overview_headline(
     )
 
 
-# ---------------------------------------------------------------------------
 # View 2: Unit Economics
-# ---------------------------------------------------------------------------
 
 def compute_unit_economics_waterfall(
     df: pd.DataFrame,
     store_cost_mode: str = "Avoidable",
     period_scope: str = "Night",
 ) -> dict[str, Any]:
-    """Compute exact per-order GMV-to-contribution waterfall for the selected scope.
-
-    Identity verified to the paisa:
-        GMV - Discount - 0.78*(GMV - Discount) + Delivery fee = Net revenue
-        Net revenue - Rider - Packaging - Applied store cost = Contribution
-    """
+    """Compute exact per-order GMV-to-contribution waterfall for the selected scope."""
     if period_scope == "Night":
         sub = df.loc[df["is_night"]]
     elif period_scope == "Day":
@@ -858,12 +841,7 @@ def compute_store_breakeven_table(
     df: pd.DataFrame,
     store_cost_mode: str = "Avoidable",
 ) -> pd.DataFrame:
-    """Compute store-level night orders, contribution/order, and break-even orders/store-night.
-
-    Callers should only display this table when experiment_group == 'All' and Night orders
-    are present, because the Rs 2,300/store-night fixed cost is shared across all orders
-    at the store.
-    """
+    """Compute store-level night orders, contribution/order, and break-even orders/store-night."""
     night_df = df.loc[df["is_night"] & df["since_launch"]]
     if night_df.empty:
         return pd.DataFrame()
@@ -943,9 +921,7 @@ def build_unit_economics_headline(
     )
 
 
-# ---------------------------------------------------------------------------
 # View 3: Experiment (fast ITT inference + default precomputed bootstrap)
-# ---------------------------------------------------------------------------
 
 def _welch_from_active(
     active_free: np.ndarray,
@@ -1088,12 +1064,7 @@ def compute_experiment_slice(
     cities: list[str],
     week_range: tuple[int, int],
 ) -> dict[str, Any]:
-    """Compute ITT arm comparison, weekly lift with CI, and waiver net effect.
-
-    Uses precomputed 2,000-rep user-cluster bootstrap ONLY for the default slice
-    (all 4 cities, Weeks 9-16); uses analytical user-clustered SE for other slices
-    and labels the method explicitly.
-    """
+    """Compute ITT arm comparison, weekly lift with CI, and waiver net effect."""
     if not cities:
         return {"status": "empty_cities"}
 
@@ -1531,9 +1502,7 @@ def build_experiment_headline(exp: dict[str, Any]) -> str:
     )
 
 
-# ---------------------------------------------------------------------------
 # View 4: Drill-down (City -> Store -> Orders)
-# ---------------------------------------------------------------------------
 
 def _group_drilldown_summary(
     df: pd.DataFrame, group_cols: list[str]
@@ -1650,9 +1619,7 @@ def build_drilldown_headline(
     )
 
 
-# ---------------------------------------------------------------------------
 # Theme-safe Plotly chart builders (no hard-coded text or surface colors)
-# ---------------------------------------------------------------------------
 
 def _apply_clean_layout(
     fig: go.Figure,

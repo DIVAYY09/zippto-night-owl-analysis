@@ -1,9 +1,4 @@
-"""Independent pandas cross-check of all 12 answers against reports/answers.md.
-
-This test intentionally shares NO code with sql/clean.sql, sql/questions.sql, or
-src/pipeline.py. It reads raw files directly from data/ and verifies every answer
-reported in reports/answers.md.
-"""
+"""Independent pandas cross-check of all 12 answers against reports/answers.md."""
 
 from __future__ import annotations
 

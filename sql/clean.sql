@@ -1,20 +1,6 @@
 -- Zippto Night Owl: 6-step DuckDB cleaning pipeline and orders_fact build.
--- Assumes the caller has already loaded these raw tables:
---   raw_orders, raw_customers, raw_stores, raw_riders,
---   raw_experiment_assignment, raw_cost_rider_by_hour, cost_params
---
--- Cleaning order (AGENTS.md):
---   1. Time normalization (Z -> UTC + 5h30m = IST; others already IST)
---   2. City normalization (trim, lowercase, alias map -> 4 canonical cities)
---   3. Deduplication on (order_id, status) after asserting business-column agreement
---   4. Remove is_test rows
---   5. Refunds: assert 1-to-1 match to original order, inherit original time/city/group
---   6. Delivered orders -> orders_fact (with pre-allocated night store cost);
---      Cancelled orders kept separately in cancelled_orders.
 
--- ---------------------------------------------------------------------------
 -- Step 1: Time normalization
--- ---------------------------------------------------------------------------
 CREATE OR REPLACE TABLE orders_step1_time AS
 SELECT
     order_id,
@@ -46,9 +32,7 @@ SELECT
     END AS created_at_ist
 FROM raw_orders;
 
--- ---------------------------------------------------------------------------
 -- Step 2: City normalization
--- ---------------------------------------------------------------------------
 CREATE OR REPLACE TABLE orders_step2_city AS
 SELECT
     *,
@@ -66,9 +50,7 @@ SELECT
     END AS city
 FROM orders_step1_time;
 
--- ---------------------------------------------------------------------------
 -- Step 3: Duplicate validation and deduplication on (order_id, status)
--- ---------------------------------------------------------------------------
 -- Assert before deduplicating that copies agree on normalized time, city,
 -- and all business columns (source_system is ingestion metadata).
 CREATE OR REPLACE TABLE duplicate_conflicts AS
@@ -111,17 +93,13 @@ SELECT * EXCLUDE (rn)
 FROM ranked
 WHERE rn = 1;
 
--- ---------------------------------------------------------------------------
 -- Step 4: Remove is_test rows
--- ---------------------------------------------------------------------------
 CREATE OR REPLACE TABLE orders_step4_no_test AS
 SELECT *
 FROM orders_step3_dedup
 WHERE NOT is_test;
 
--- ---------------------------------------------------------------------------
 -- Step 5: Refunds matched to original orders, inheriting original time/city/group
--- ---------------------------------------------------------------------------
 CREATE OR REPLACE TABLE refunds_raw AS
 SELECT
     *,
@@ -156,9 +134,7 @@ JOIN orders_step4_no_test orig
 LEFT JOIN raw_experiment_assignment e
   ON orig.customer_id = e.customer_id;
 
--- ---------------------------------------------------------------------------
 -- Step 6: Separate CANCELLED and DELIVERED orders, build store_nights & orders_fact
--- ---------------------------------------------------------------------------
 CREATE OR REPLACE TABLE cancelled_orders AS
 SELECT
     o.order_id,

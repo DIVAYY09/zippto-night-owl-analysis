@@ -94,17 +94,7 @@ def compute_night_user_day_orders(
     con: duckdb.DuckDBPyConnection,
     experiment_metrics: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Compare day-order changes for night users vs others and reconcile with the experiment.
-
-    - Headline observational estimate: defines night users by >=1 night order in
-      weeks 9-10 only, and compares day orders per week in weeks 11-16 (6 weeks)
-      against weeks 1-8 (8 weeks) versus all other assigned users.
-    - Sensitivity observational estimate: defines night users by >=1 night order
-      anywhere in weeks 9-16, and compares day orders per week in weeks 9-16
-      against weeks 1-8 (selects on post-launch activity across the outcome window).
-    - Causal experiment check: ITT effect of free night delivery on post-launch
-      day orders per assigned user (reused directly from Phase 3 experiment output).
-    """
+    """Compare day-order changes for night users vs others and reconcile with the experiment."""
     panel = con.execute(
         """
         WITH day_pre AS (

@@ -1,8 +1,4 @@
-"""Zippto Night Owl interactive Streamlit dashboard (M5).
-
-Editorial light-only presentation reading compact Parquet files from `app/data/`
-via `src/dashboard.py`. Renders only the active view on each rerun.
-"""
+"""Zippto Night Owl interactive Streamlit dashboard (M5)."""
 
 from __future__ import annotations
 
@@ -95,9 +91,7 @@ st.set_page_config(
 )
 
 
-# ---------------------------------------------------------------------------
 # Scoped editorial stylesheet (no pure white, no private APIs, tabular nums)
-# ---------------------------------------------------------------------------
 
 def _inject_styles() -> None:
     st.markdown(
@@ -463,9 +457,7 @@ def _inject_styles() -> None:
     )
 
 
-# ---------------------------------------------------------------------------
 # Cached compact Parquet loaders
-# ---------------------------------------------------------------------------
 
 @st.cache_data(show_spinner=False)
 def get_orders_core() -> pd.DataFrame:
@@ -502,9 +494,7 @@ def get_ask_connection():
     return create_locked_ask_connection()
 
 
-# ---------------------------------------------------------------------------
 # State management & navigation callbacks
-# ---------------------------------------------------------------------------
 
 def _init_state() -> None:
     defaults = {
@@ -584,9 +574,7 @@ def _reset_filters() -> None:
     st.session_state["explore_page"] = 1
 
 
-# ---------------------------------------------------------------------------
 # Top bar & single horizontal filter row
-# ---------------------------------------------------------------------------
 
 def _render_top_bar() -> str:
     active_view = st.session_state["active_view"]
@@ -750,9 +738,7 @@ def _render_headline(headline: str, subline: str = "") -> None:
         st.markdown(f'<p class="zno-subline">{escape(subline)}</p>', unsafe_allow_html=True)
 
 
-# ---------------------------------------------------------------------------
 # View 1: The answer (Mockup 1)
-# ---------------------------------------------------------------------------
 
 def _render_receipt_html(receipt: dict[str, dict[str, float] | None]) -> str:
     n = receipt["night"]
@@ -922,9 +908,7 @@ def render_the_answer(df_filtered: pd.DataFrame, filters: dict[str, object]) -> 
         )
 
 
-# ---------------------------------------------------------------------------
 # View 2: Why (Mockup 3)
-# ---------------------------------------------------------------------------
 
 def render_why(df_filtered: pd.DataFrame, filters: dict[str, object]) -> None:
     store_cost_mode = st.session_state["store_cost_mode"]
@@ -1124,9 +1108,7 @@ def render_why(df_filtered: pd.DataFrame, filters: dict[str, object]) -> None:
             )
 
 
-# ---------------------------------------------------------------------------
 # View 3: Free delivery (Mockup 2)
-# ---------------------------------------------------------------------------
 
 def render_free_delivery(orders_core: pd.DataFrame, filters: dict[str, object]) -> None:
     assigned_df = get_experiment_assigned()
@@ -1288,9 +1270,7 @@ def render_free_delivery(orders_core: pd.DataFrame, filters: dict[str, object]) 
             )
 
 
-# ---------------------------------------------------------------------------
 # View 4: Explore (Mockup 4: Cities -> Stores -> One store's orders)
-# ---------------------------------------------------------------------------
 
 def render_explore(df_core_filtered: pd.DataFrame, filters: dict[str, object]) -> None:
     headline = build_explore_headline(df_core_filtered)
@@ -1551,9 +1531,7 @@ def render_explore(df_core_filtered: pd.DataFrame, filters: dict[str, object]) -
     st.dataframe(display_orders, width="stretch", hide_index=True)
 
 
-# ---------------------------------------------------------------------------
 # View 5: Forecast (28-day precomputed night demand forecast by city)
-# ---------------------------------------------------------------------------
 
 def render_forecast() -> None:
     forecast_df = get_forecast_data()
@@ -1710,9 +1688,7 @@ def render_forecast() -> None:
         )
 
 
-# ---------------------------------------------------------------------------
 # View 6: Ask ("Ask the data" via Groq + locked in-memory DuckDB)
-# ---------------------------------------------------------------------------
 
 def _format_scalar_value(val: object) -> str:
     if val is None or pd.isna(val):
@@ -1876,9 +1852,7 @@ def render_ask() -> None:
     st.code(str(res["sql"]), language="sql")
 
 
-# ---------------------------------------------------------------------------
 # Main entry point (active-view-only dispatch)
-# ---------------------------------------------------------------------------
 
 def main() -> None:
     _init_state()

@@ -1,16 +1,4 @@
-"""Experiment analysis (M4): randomisation, ITT effects, novelty, spillover, robustness, waiver economics.
-
-All calculations operate on the cleaned DuckDB connection created by
-`src.pipeline.load_raw_tables` + `src.pipeline.run_cleaning`, following the
-experiment decisions fixed in `docs/assumptions.md`:
-- Intention-to-treat (ITT) on all 42,000 assigned users (including zero-order users).
-- Post-launch window: 2026-09-28 00:00 IST onward (Weeks 9-16).
-- Two-sided 95% confidence intervals and two-sided tests throughout.
-- Per-user means use Welch's t-test; ratio metrics (AOV, contribution per night order)
-  use a user-level stratified cluster bootstrap.
-- Percentage-lift CIs include uncertainty in the control mean (delta method for
-  per-user ratios; cluster bootstrap for order-level ratios).
-"""
+"""Experiment analysis (M4): randomisation, ITT effects, novelty, spillover, robustness, waiver economics."""
 
 from __future__ import annotations
 
@@ -72,8 +60,6 @@ def _welch_stats(
     pooled_sd = float(np.sqrt(0.5 * (vf + vc)))
     smd = diff / pooled_sd if pooled_sd > 0.0 else 0.0
 
-    # Delta method for L = mf / mc - 1, incorporating both sef and sec:
-    # Var(mf / mc) = sef^2 / mc^2 + (mf^2 * sec^2) / mc^4
     if compute_lift and mc > 0.0:
         lift = mf / mc - 1.0
         var_lift = (sef / mc) ** 2 + ((mf * sec) / (mc ** 2)) ** 2
@@ -116,13 +102,7 @@ def _cluster_bootstrap_ratio(
     alpha: float = 0.05,
     compute_lift: bool = True,
 ) -> dict[str, float]:
-    """Stratified user-level cluster bootstrap for ratio metrics (e.g., AOV = sum(gmv)/sum(orders)).
-
-    Resamples users with replacement independently within each arm (preserving
-    within-user correlation across multiple orders). Percentage-lift CIs come
-    directly from the bootstrap distribution of `ratio_free / ratio_ctrl - 1`,
-    automatically capturing uncertainty in both arms.
-    """
+    """Stratified user-level cluster bootstrap for ratio metrics (e.g., AOV = sum(gmv)/sum(orders))."""
     nf_arr = np.asarray(num_free, dtype=float)
     df_arr = np.asarray(den_free, dtype=float)
     nc_arr = np.asarray(num_ctrl, dtype=float)
@@ -632,8 +612,6 @@ def compute_novelty_analysis(users: pd.DataFrame) -> dict[str, Any]:
         ]
     )
 
-    # Single primary novelty/decay test: within-user change (Weeks 13-16 rate minus Weeks 9-10 rate)
-    # compared between arms via Welch's t-test. Makes no linearity assumption across weeks.
     f_change = f_late - f_early
     c_change = c_late - c_early
     chg_st = _welch_stats(f_change, c_change, compute_lift=False)
@@ -843,19 +821,7 @@ def compute_robustness_checks(users: pd.DataFrame) -> dict[str, pd.DataFrame]:
 
 
 def compute_waiver_economics(users: pd.DataFrame) -> pd.DataFrame:
-    """Waiver economics decomposition for All Post-Launch (Weeks 9-16) and Late (Weeks 13-16).
-
-    Leads with (c) Net before-store contribution effect scaled to the free_delivery arm:
-        (c) = (mean_contrib_pre_free - mean_contrib_pre_ctrl) * N_free
-    and decomposes it algebraically to the rupee:
-        (a) Fees given up on inframarginal orders = -(control_rate * N_free * Rs 25)
-        (b) Contribution before store cost from incremental orders = incremental_orders * m_free
-        (mix) Non-fee per-order margin residual on baseline orders = (control_rate * N_free) * (m_free - (m_ctrl - 25))
-    so that (a) + (b) + (mix) == (c) exactly.
-
-    Total nominal waived fees (`free_night_orders * Rs 25`) is reported separately
-    and explicitly labelled as nominal waived fees, not the economic cost.
-    """
+    """Waiver economics decomposition for All Post-Launch (Weeks 9-16) and Late (Weeks 13-16)."""
     free = users[users["is_free"] == 1]
     ctrl = users[users["is_free"] == 0]
     n_free = float(len(free))

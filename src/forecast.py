@@ -1,10 +1,4 @@
-"""28-day night-order demand forecast by city (Bonus Item 2).
-
-Compares a 7-day seasonal-naive baseline against a statsmodels damped-trend
-additive ETS model on a 14-day holdout across all four cities, selects one model
-using pooled holdout MAE, refits on all post-launch history, and exports compact
-Parquet files for the Streamlit dashboard.
-"""
+"""28-day night-order demand forecast by city (Bonus Item 2)."""
 
 from __future__ import annotations
 
@@ -94,13 +88,7 @@ def fit_predict_seasonal_naive(
     alpha: float = ALPHA_95,
     seasonal_period: int = SEASONAL_PERIOD,
 ) -> pd.DataFrame:
-    """Forecast daily counts using the last observed seasonal cycle.
-
-    Prediction intervals follow the standard seasonal-naive variance formula
-    sigma * sqrt(k), where sigma is the sample SD of in-sample seasonal
-    differences y_t - y_{t-m} and k = floor((h - 1) / m) + 1 is the number of
-    complete seasonal cycles ahead.
-    """
+    """Forecast daily counts using the last observed seasonal cycle."""
     if len(series) < 2 * seasonal_period:
         raise ValueError(
             f"Need at least {2 * seasonal_period} observations for seasonal naive, "

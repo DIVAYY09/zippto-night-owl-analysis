@@ -1,24 +1,4 @@
-"""Pre-Phase 6 decision checks: universal Rs 25 fee estimates, CIs, sensitivities, and policy comparison.
-
-All calculations run on the cleaned DuckDB connection created by
-`src.pipeline.load_raw_tables` + `src.pipeline.run_cleaning`.
-
-Core counterfactual ("Estimate: Rs 25 fee for everyone"):
-- Within each city and time window, take all assigned `control` users
-  (including zero-order users).
-- Estimate total night orders if every assigned user in the city faced the
-  Rs 25 night fee:
-      est_orders = all_assigned_users * (control_night_orders / control_assigned_users)
-- Apply control-arm contribution before store cost per night order under each
-  refund treatment (0% primary, 22% of refunded GMV, 100% of refunded GMV).
-- Subtract unchanged city night store cost from `store_nights`
-  (Rs 2,300 x night-enabled stores x nights in the window, including any empty
-  store-nights).
-- Uncertainty: 95% percentile CIs from a user-level bootstrap (2,000 resamples
-  of control users with replacement within each city, fixed seed 20260928).
-
-No decision or recommendation wording is produced here.
-"""
+"""Pre-Phase 6 decision checks: universal Rs 25 fee estimates, CIs, sensitivities, and policy comparison."""
 
 from __future__ import annotations
 
@@ -143,12 +123,7 @@ def _bootstrap_city_control(
     n_boot: int,
     rng: np.random.Generator,
 ) -> dict[str, Any]:
-    """Compute point estimates and user-level bootstrap draws for one city and window.
-
-    Resamples `n_ctrl` control users with replacement `n_boot` times (in chunks
-    for low memory footprint) and returns both point estimates and raw draw arrays
-    so multi-city aggregates (Bengaluru+Mumbai, All Cities) share the exact same draws.
-    """
+    """Compute point estimates and user-level bootstrap draws for one city and window."""
     n_ctrl = len(ctrl_df)
     scale = float(all_users) / float(n_ctrl)
 
@@ -288,12 +263,7 @@ def _compute_waiver_by_city(
     n_boot: int,
     seed: int,
 ) -> dict[str, Any]:
-    """Compute exploratory waiver net effect by city (scaled to free-arm users in each city).
-
-    Store cost is excluded because the experiment does not change store count or nights.
-    Uses a stratified user-level bootstrap (resampling free and control arms independently
-    within each city) with a fixed seed.
-    """
+    """Compute exploratory waiver net effect by city (scaled to free-arm users in each city)."""
     rng = np.random.default_rng(seed)
     rows: list[dict[str, Any]] = []
     boot_city_totals: list[np.ndarray] = []
@@ -750,8 +720,6 @@ def compute_decision_checks(
         users_w9_16_cache, n_boot=n_boot, seed=seed
     )
 
-    # Cross-check against Phase 3 overall Welch figure from src/experiment.py
-    # (builds the exact same overall unstratified point estimate)
     exp_users = con.execute(
         """
         WITH post_night AS (

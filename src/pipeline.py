@@ -35,11 +35,7 @@ def _sql_path(path: Path) -> str:
 
 
 def load_raw_tables(con: duckdb.DuckDBPyConnection, data_dir: Path) -> None:
-    """Load raw CSV files and cost_sheet.json into DuckDB tables.
-
-    orders.csv is read with all_varchar=true so Step 1 validates raw timestamp
-    strings and city spellings before any type coercion.
-    """
+    """Load raw CSV files and cost_sheet.json into DuckDB tables."""
     orders_path = _sql_path(data_dir / "orders.csv")
     customers_path = _sql_path(data_dir / "customers.csv")
     stores_path = _sql_path(data_dir / "stores.csv")
@@ -680,13 +676,7 @@ def export_experiment_dashboard_data(
     assigned_counts_path: Path,
     bootstrap_path: Path,
 ) -> None:
-    """Export compact ITT assigned counts and default-slice bootstrap stats for app/app.py.
-
-    - `experiment_assigned_counts.parquet`: 8 rows (city x experiment_group) giving exact
-      ITT denominators across all 42,000 assigned users (including zero-order users).
-    - `experiment_bootstrap.parquet`: 3 rows for the default slice (all cities, Weeks 9-16)
-      carrying the exact 2,000-rep user-level cluster bootstrap CIs and p-values from M4.
-    """
+    """Export compact ITT assigned counts and default-slice bootstrap stats for app/app.py."""
     assigned_counts_path.parent.mkdir(parents=True, exist_ok=True)
     bootstrap_path.parent.mkdir(parents=True, exist_ok=True)
 

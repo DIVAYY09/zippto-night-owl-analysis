@@ -19,11 +19,7 @@ def build_and_execute_robustness_notebook(
     ue: dict[str, Any],
     output_path: Path,
 ) -> Path:
-    """Construct notebooks/robustness.ipynb, execute all cells, and save with static PNGs.
-
-    Sets MPLCONFIGDIR, IPYTHONDIR, and JUPYTER_RUNTIME_DIR to a git-ignored `.cache/`
-    folder inside the repo so matplotlib and ipykernel run cleanly without user-path warnings.
-    """
+    """Construct notebooks/robustness.ipynb, execute all cells, and save with static PNGs."""
     cache_root = REPO_ROOT / ".cache"
     mpl_cache = cache_root / "matplotlib"
     ipy_cache = cache_root / "ipython"

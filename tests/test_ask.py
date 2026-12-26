@@ -106,9 +106,7 @@ def _fake_http_response(status_code: int) -> httpx.Response:
     return httpx.Response(status_code=status_code, request=req)
 
 
-# ---------------------------------------------------------------------------
 # 1. Locked DuckDB settings, destructive SQL, multi-statement, file reading
-# ---------------------------------------------------------------------------
 
 def test_locked_connection_settings_and_resource_limits(
     locked_con: duckdb.DuckDBPyConnection,
@@ -206,9 +204,7 @@ def test_row_cap_truncation_and_zero_rows(
     assert empty_res["df"].empty
 
 
-# ---------------------------------------------------------------------------
 # 2. Six presets run offline & presets 1, 3, 4, 5 reconcile against answers.md
-# ---------------------------------------------------------------------------
 
 def test_all_six_presets_and_answers_md_reconciliation(
     locked_con: duckdb.DuckDBPyConnection,
@@ -261,9 +257,7 @@ def test_all_six_presets_and_answers_md_reconciliation(
     assert q5_built == answers["Q5"]
 
 
-# ---------------------------------------------------------------------------
 # 3. Mocked Groq: prompt hygiene, happy path, refusal, error mapping
-# ---------------------------------------------------------------------------
 
 def test_prompt_contains_only_schema_definitions_and_question() -> None:
     q = "What is the average order value by city since launch?"
@@ -400,9 +394,7 @@ def test_mocked_groq_errors_and_missing_key(
     assert fake_secret not in res_bad["message"]
 
 
-# ---------------------------------------------------------------------------
 # 4. AppTest with no API key (presets still work) & gitignore check on secrets
-# ---------------------------------------------------------------------------
 
 def test_apptest_ask_without_key_shows_message_and_presets_work(
     monkeypatch: pytest.MonkeyPatch,
