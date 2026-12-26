@@ -12,6 +12,7 @@ import pandas as pd
 
 from src.ask import get_ask_metadata
 from src.bonus import compute_night_user_day_orders, write_bonus_report
+from src.decision_checks import compute_decision_checks, write_decision_checks_report
 from src.experiment import (
     BOOTSTRAP_REPS,
     BOOTSTRAP_SEED,
@@ -753,6 +754,7 @@ def run_full_pipeline(
     data_quality_path: Path | None = None,
     answers_path: Path | None = None,
     unit_economics_path: Path | None = None,
+    decision_checks_path: Path | None = None,
     bonus_path: Path | None = None,
     robustness_nb_path: Path | None = None,
     experiment_nb_path: Path | None = None,
@@ -773,6 +775,9 @@ def run_full_pipeline(
     unit_economics_path = unit_economics_path or (
         REPO_ROOT / "reports" / "unit_economics.md"
     )
+    decision_checks_path = decision_checks_path or (
+        REPO_ROOT / "reports" / "decision_checks.md"
+    )
     bonus_path = bonus_path or (REPO_ROOT / "reports" / "bonus.md")
     robustness_nb_path = robustness_nb_path or (
         REPO_ROOT / "notebooks" / "robustness.ipynb"
@@ -788,6 +793,7 @@ def run_full_pipeline(
         dq_metrics = compute_data_quality_metrics(con)
         question_results = run_questions(con)
         unit_economics = compute_all_unit_economics(con)
+        decision_checks = compute_decision_checks(con)
         experiment_metrics = compute_all_experiment_metrics(con)
         bonus_day_orders = compute_night_user_day_orders(
             con, experiment_metrics=experiment_metrics
@@ -802,6 +808,7 @@ def run_full_pipeline(
         write_data_quality_report(dq_metrics, data_quality_path)
         write_answers_report(question_results, answers_path)
         write_unit_economics_report(unit_economics, unit_economics_path)
+        write_decision_checks_report(decision_checks, decision_checks_path)
         write_bonus_report(
             bonus_day_orders, forecast_res, get_ask_metadata(), bonus_path
         )
@@ -818,12 +825,14 @@ def run_full_pipeline(
             "data_quality_path": data_quality_path,
             "answers_path": answers_path,
             "unit_economics_path": unit_economics_path,
+            "decision_checks_path": decision_checks_path,
             "bonus_path": bonus_path,
             "robustness_nb_path": robustness_nb_path,
             "experiment_nb_path": experiment_nb_path,
             "dq_metrics": dq_metrics,
             "question_results": question_results,
             "unit_economics": unit_economics,
+            "decision_checks": decision_checks,
             "experiment_metrics": experiment_metrics,
             "bonus_day_orders": bonus_day_orders,
             "forecast_res": forecast_res,

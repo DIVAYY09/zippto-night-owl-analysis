@@ -85,3 +85,16 @@ Every assumption below was verified against `AGENTS.md`, `data/questions.md`, an
    - Sends only table schemas (`orders`, `assigned_users`), `AGENTS.md` definitions, SQL rules, and the user's question (max 300 characters) to Groq — never data rows, query results, or secrets.
    - Copies `orders_fact.parquet` and `experiment_assigned_counts.parquet` into memory in DuckDB, disables extension auto-install/auto-load, sets `memory_limit='512MB'` and `threads=2` before setting `enable_external_access=false` and `lock_configuration=true`.
    - Enforces a single `SELECT` statement via `duckdb.extract_statements`, a 200-row output cap, a 10-second interrupt timer, and a 20-call per-session API limit. Six offline presets run fixed SQL through the same locked gate without requiring an API key.
+
+## Pre-Phase 6: Decision Checks (`src/decision_checks.py`, `reports/decision_checks.md`)
+
+1. **Universal Rs 25 night fee counterfactual**
+   - Within each city and window (Weeks 9–16 = 56 nights; Weeks 13–16 = 28 nights; and weekly Weeks 9–16 = 7 nights each), control-arm night orders per assigned user and control-arm pre-store margin per night order are scaled to all assigned users in that city, then unchanged city store-night cost (`store_nights`, Rs 2,300/store-night) is subtracted.
+   - Store cost is treated as avoidable (columns for **Before Store Cost** show the unavoidable-cost counterpart). Assumes no interference (SUTVA), control basket/cost mix carries over under a universal Rs 25 fee, and cancelled orders carry Rs 0 cost.
+   - Uncertainty: 95% percentile CIs from a user-level bootstrap (2,000 resamples of assigned control users with replacement within each city, fixed seed `20260928`). Joint totals (Bengaluru + Mumbai, All Cities) sum the same city-level draw arrays.
+
+2. **2-store reduction (2 of 4 night stores per city)**
+   - Halving night stores halves store cost while holding per-order margin constant. This is explicitly labelled **optimistic**: longer rider distances, higher rider payouts, and slower delivery times are not modelled, so the reported demand retention needed is a **minimum**.
+
+3. **Exploratory waiver net effect by city**
+   - Computed on night contribution before store cost (store cost is unchanged by the experiment) and scaled to the free-arm assigned users in each city (`(mean_free - mean_control) × N_free_city`), with 95% CIs from a stratified user-level bootstrap (2,000 reps, seed `20260928`). The four-city sum (`-Rs 263,484.51`) differs slightly from the unstratified overall Welch figure (`-Rs 263,247.90`) because each city's arm difference is weighted by its own free-arm share.

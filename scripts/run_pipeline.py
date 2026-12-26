@@ -21,6 +21,7 @@ def main() -> None:
     print(f"Backtest Parquet   : {summary['backtest_path']}")
     print(f"Data quality (M1)  : {summary['data_quality_path']}")
     print(f"Unit economics (M2): {summary['unit_economics_path']}")
+    print(f"Decision checks    : {summary['decision_checks_path']}")
     print(f"Answers (M3)       : {summary['answers_path']}")
     print(f"Bonus report       : {summary['bonus_path']}")
     print(f"Robustness nb      : {summary['robustness_nb_path']}")
