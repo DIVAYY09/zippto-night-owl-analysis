@@ -380,9 +380,9 @@ def _compute_weekly_city_estimates(
     con: duckdb.DuckDBPyConnection,
     assigned_df: pd.DataFrame,
     sn_week_df: pd.DataFrame,
-    city_be_8wk: dict[str, float],
+    store_cost_per_night: float,
 ) -> pd.DataFrame:
-    """Compute weekly (Weeks 9-16) Rs 25 universal-fee estimates by city beside 8-week break-even."""
+    """Compute weekly (Weeks 9-16) Rs 25 universal-fee estimates beside each week's own break-even."""
     ctrl_wk = con.execute(
         """
         SELECT
@@ -418,9 +418,18 @@ def _compute_weekly_city_estimates(
         merged["est_contrib_post_total"] / merged["est_night_orders"],
         np.nan,
     )
-    merged["city_be_orders_per_sn"] = merged["city"].map(city_be_8wk)
+    merged["week_pre_store_per_order"] = np.where(
+        merged["est_night_orders"] > 0,
+        merged["est_contrib_pre_total"] / merged["est_night_orders"],
+        np.nan,
+    )
+    merged["week_be_orders_per_sn"] = np.where(
+        merged["week_pre_store_per_order"] > 0,
+        store_cost_per_night / merged["week_pre_store_per_order"],
+        np.nan,
+    )
     merged["gap_vs_be_orders_per_sn"] = (
-        merged["est_orders_per_sn"] - merged["city_be_orders_per_sn"]
+        merged["est_orders_per_sn"] - merged["week_be_orders_per_sn"]
     )
 
     city_rank = {c: i for i, c in enumerate(CITY_ORDER)}
@@ -463,14 +472,18 @@ def _compute_actual_status_quo(con: duckdb.DuckDBPyConnection) -> dict[str, Any]
     pre_0 = float(row[2])
     ref_tot = float(row[3])
 
-    totals: dict[str, float] = {}
+    pre_totals: dict[str, float] = {}
+    post_totals: dict[str, float] = {}
     for key, _, rate in REFUND_RATES:
-        totals[key] = (pre_0 - rate * ref_tot) - sc
+        pre_val = pre_0 - rate * ref_tot
+        pre_totals[key] = pre_val
+        post_totals[key] = pre_val - sc
 
     return {
         "night_orders": orders,
         "store_cost_total": sc,
-        "post_total_by_refund": totals,
+        "pre_total_by_refund": pre_totals,
+        "post_total_by_refund": post_totals,
     }
 
 
@@ -634,8 +647,9 @@ def compute_decision_checks(
         )
     blr_mum_df = pd.DataFrame(blr_mum_rows)
 
-    # 3. 8-week policy comparison (contribution after store cost, all three refund treatments)
+    # 3. 8-week policy comparison (avoidable AND unavoidable store cost, all three refund treatments)
     actual_sq = _compute_actual_status_quo(con)
+    all4_store_cost = float(actual_sq["store_cost_total"])
     policy_specs: list[tuple[str, str, bool, list[str] | None]] = [
         ("status_quo", "Status quo (observed: 50/50 waiver, all 4 cities)", False, None),
         ("fee25_all4", "Estimate: Rs 25 fee for everyone, all 4 cities open", True, CITY_ORDER),
@@ -660,21 +674,36 @@ def compute_decision_checks(
             "policy_key": pkey,
             "policy": plabel,
             "is_estimate": is_est,
+            "unavoidable_store_cost_total": all4_store_cost,
         }
         if pkey == "status_quo":
             row["night_orders"] = float(actual_sq["night_orders"])
             row["store_cost_total"] = actual_sq["store_cost_total"]
             for ref_key, _, _ in REFUND_RATES:
-                row[f"post_{ref_key}"] = actual_sq["post_total_by_refund"][ref_key]
+                pre_pt = actual_sq["pre_total_by_refund"][ref_key]
+                post_pt = actual_sq["post_total_by_refund"][ref_key]
+                row[f"pre_{ref_key}"] = pre_pt
+                row[f"pre_{ref_key}_ci_low"] = float("nan")
+                row[f"pre_{ref_key}_ci_high"] = float("nan")
+                row[f"post_{ref_key}"] = post_pt
                 row[f"post_{ref_key}_ci_low"] = float("nan")
                 row[f"post_{ref_key}_ci_high"] = float("nan")
+                row[f"unavoidable_post_{ref_key}"] = pre_pt - all4_store_cost
+                row[f"unavoidable_post_{ref_key}_ci_low"] = float("nan")
+                row[f"unavoidable_post_{ref_key}_ci_high"] = float("nan")
         elif pkey == "all_stopped":
             row["night_orders"] = 0.0
             row["store_cost_total"] = 0.0
             for ref_key, _, _ in REFUND_RATES:
+                row[f"pre_{ref_key}"] = 0.0
+                row[f"pre_{ref_key}_ci_low"] = float("nan")
+                row[f"pre_{ref_key}_ci_high"] = float("nan")
                 row[f"post_{ref_key}"] = 0.0
                 row[f"post_{ref_key}_ci_low"] = float("nan")
                 row[f"post_{ref_key}_ci_high"] = float("nan")
+                row[f"unavoidable_post_{ref_key}"] = -all4_store_cost
+                row[f"unavoidable_post_{ref_key}_ci_low"] = float("nan")
+                row[f"unavoidable_post_{ref_key}_ci_high"] = float("nan")
         else:
             assert open_cities is not None
             row["night_orders"] = float(
@@ -684,16 +713,34 @@ def compute_decision_checks(
                 sum(w8[c]["store_cost_total"] for c in open_cities)
             )
             for ref_key, _, _ in REFUND_RATES:
-                pt = float(
+                pre_pt = float(
+                    sum(w8[c]["point_by_refund"][ref_key]["pre_store_total"] for c in open_cities)
+                )
+                pre_draws = np.sum(
+                    [w8[c]["boot_pre_total"][ref_key] for c in open_cities], axis=0
+                )
+                pre_lo, pre_hi = _pct_ci(pre_draws)
+
+                post_pt = float(
                     sum(w8[c]["point_by_refund"][ref_key]["post_store_total"] for c in open_cities)
                 )
-                draws = np.sum(
+                post_draws = np.sum(
                     [w8[c]["boot_post_total"][ref_key] for c in open_cities], axis=0
                 )
-                lo, hi = _pct_ci(draws)
-                row[f"post_{ref_key}"] = pt
-                row[f"post_{ref_key}_ci_low"] = lo
-                row[f"post_{ref_key}_ci_high"] = hi
+                post_lo, post_hi = _pct_ci(post_draws)
+
+                unav_pt = pre_pt - all4_store_cost
+                unav_lo, unav_hi = _pct_ci(pre_draws - all4_store_cost)
+
+                row[f"pre_{ref_key}"] = pre_pt
+                row[f"pre_{ref_key}_ci_low"] = pre_lo
+                row[f"pre_{ref_key}_ci_high"] = pre_hi
+                row[f"post_{ref_key}"] = post_pt
+                row[f"post_{ref_key}_ci_low"] = post_lo
+                row[f"post_{ref_key}_ci_high"] = post_hi
+                row[f"unavoidable_post_{ref_key}"] = unav_pt
+                row[f"unavoidable_post_{ref_key}_ci_low"] = unav_lo
+                row[f"unavoidable_post_{ref_key}_ci_high"] = unav_hi
         policy_rows.append(row)
     policy_df = pd.DataFrame(policy_rows)
 
@@ -738,9 +785,8 @@ def compute_decision_checks(
     waiver_by_city["overall_welch_ci_high_inr"] = float(overall_w9_16["net_contrib_ci_high_inr"])
 
     # 5. Weekly (Weeks 9-16) estimated orders/store-night and contribution/order by city
-    city_be_8wk = {city: w8[city]["be_orders_per_sn"] for city in CITY_ORDER}
     weekly_city_df = _compute_weekly_city_estimates(
-        con, assigned_df, sn_week_df, city_be_8wk
+        con, assigned_df, sn_week_df, store_cost_per_night
     )
 
     return {
@@ -866,7 +912,7 @@ def write_decision_checks_report(
         lines.append("")
         lines.append(
             "| City | Refund Treatment | Est. Night Orders | Before Store Cost / Order [95% CI] | "
-            "After Store Cost / Order | 95% CI (After Store / Order) | Est. Total After Store (Rs) |"
+            "After Store Cost / Order | 95% CI (After Store / Order) | Est. Total After Store [95% CI] |"
         )
         lines.append("|---|---|---:|---:|---:|---|---:|")
         sub = contrib_df[contrib_df["window_key"] == win_key]
@@ -877,7 +923,8 @@ def write_decision_checks_report(
                 f"[{_fmt_rs_signed(r['pre_store_ci_low'])}, {_fmt_rs_signed(r['pre_store_ci_high'])}] | "
                 f"**{_fmt_rs_signed(r['post_store_per_order'])}** | "
                 f"{_fmt_ci_rs(r['post_store_ci_low'], r['post_store_ci_high'])} | "
-                f"{_fmt_rs_signed(r['post_store_total'])} |"
+                f"{_fmt_rs_signed(r['post_store_total'])} "
+                f"{_fmt_ci_rs(r['post_total_ci_low'], r['post_total_ci_high'])} |"
             )
         lines.append("")
 
@@ -949,14 +996,14 @@ def write_decision_checks_report(
     # --- Section 4: 8-Week Policy Comparison ---
     lines.append("---")
     lines.append("")
-    lines.append("## 4. 8-Week Policy Comparison: Total Night Contribution After Store Cost")
+    lines.append("## 4. 8-Week Policy Comparison: Total Night Contribution (Avoidable vs Unavoidable Store Cost)")
+    lines.append("")
+    lines.append("### 4a. If Night Store Cost Is Avoidable (Rs 2,300/store-night saved when cities stop nights)")
     lines.append("")
     lines.append(
-        "Comparison across five 8-week (Weeks 9–16) operating configurations under the avoidable "
-        "store-cost assumption (Rs 2,300/store-night saved for closed cities). Status quo is observed; "
-        "Rs 25 fee rows are counterfactual estimates with 95% user-level bootstrap CIs; "
-        "all nights stopped is Rs 0.00 if store cost is avoidable (if store cost were unavoidable, "
-        "stopping nights would still incur -Rs 2,060,800.00)."
+        "Comparison across five 8-week (Weeks 9–16) operating configurations when night store cost "
+        "is avoidable. Status quo is observed; Rs 25 fee rows are counterfactual estimates with "
+        "95% user-level bootstrap CIs; stopping all nights yields Rs 0.00."
     )
     lines.append("")
     lines.append(
@@ -978,6 +1025,43 @@ def write_decision_checks_report(
         lines.append(
             f"| {r['policy']} | {kind} | {orders_str} | {_fmt_rs_plain(r['store_cost_total'])} | "
             f"{cells[0]} | {cells[1]} | {cells[2]} |"
+        )
+    lines.append("")
+
+    lines.append("### 4b. If Night Store Cost Cannot Be Avoided (Fixed / Sunk Rs 2,060,800.00 Across All 16 Stores)")
+    lines.append("")
+    lines.append(
+        "Same five 8-week (Weeks 9–16) configurations if the Rs 2,060,800.00 night store cost across "
+        "all 16 night-enabled stores is a fixed commitment that continues even when cities stop nights. "
+        "**Before Store (0% Ref)** shows marginal cash generated above the sunk cost; the three refund "
+        "columns show net total contribution after subtracting the unavoidable Rs 2,060,800.00."
+    )
+    lines.append("")
+    lines.append(
+        "| Configuration | Type | Night Orders | Before Store (0% Ref) [95% CI] | "
+        "Net After Sunk Store: 0% Ref [95% CI] | 22% Ref [95% CI] | 100% Ref [95% CI] |"
+    )
+    lines.append("|---|---|---:|---:|---:|---:|---:|")
+    for _, r in policy_df.iterrows():
+        kind = "Estimate" if r["is_estimate"] else ("Observed" if r["policy_key"] == "status_quo" else "Deterministic")
+        pre_cell = _fmt_rs_signed(r["pre_0pct"])
+        if r["is_estimate"]:
+            pre_cell += f" {_fmt_ci_rs(r['pre_0pct_ci_low'], r['pre_0pct_ci_high'])}"
+        cells_u: list[str] = []
+        for ref_key, _, _ in REFUND_RATES:
+            val = _fmt_rs_signed(r[f"unavoidable_post_{ref_key}"])
+            if r["is_estimate"]:
+                ci = _fmt_ci_rs(
+                    r[f"unavoidable_post_{ref_key}_ci_low"],
+                    r[f"unavoidable_post_{ref_key}_ci_high"],
+                )
+                cells_u.append(f"{val} {ci}")
+            else:
+                cells_u.append(val)
+        orders_str = f"{r['night_orders']:,.1f}" if r["is_estimate"] else f"{int(round(r['night_orders'])):,}"
+        lines.append(
+            f"| {r['policy']} | {kind} | {orders_str} | {pre_cell} | "
+            f"{cells_u[0]} | {cells_u[1]} | {cells_u[2]} |"
         )
     lines.append("")
 
@@ -1030,19 +1114,19 @@ def write_decision_checks_report(
     lines.append("")
     lines.append(
         "Weekly counterfactual estimates under the Rs 25 universal fee (primary 0% refund basis; "
-        "28 store-nights and Rs 64,400.00 store cost per city per week), shown beside each city's "
-        "8-week break-even orders per store-night."
+        "28 store-nights and Rs 64,400.00 store cost per city per week), shown beside **each week's "
+        "own break-even orders per store-night** (`Rs 2,300 / weekly control pre-store margin per order`)."
     )
     lines.append("")
     lines.append(
-        "| City | Week | Est. Night Orders | Est. Orders / SN | City Break-Even Orders / SN | "
+        "| City | Week | Est. Night Orders | Est. Orders / SN | Week Break-Even Orders / SN | "
         "Gap (Est. − BE) | Est. Contrib / Order (After Store) |"
     )
     lines.append("|---|---:|---:|---:|---:|---:|---:|")
     for _, r in weekly_df.iterrows():
         lines.append(
             f"| {r['city']} | Week {int(r['week'])} | {r['est_night_orders']:,.1f} | "
-            f"{r['est_orders_per_sn']:.2f} | {r['city_be_orders_per_sn']:.2f} | "
+            f"{r['est_orders_per_sn']:.2f} | {r['week_be_orders_per_sn']:.2f} | "
             f"{r['gap_vs_be_orders_per_sn']:+.2f} | {_fmt_rs_signed(r['est_contrib_per_order'])} |"
         )
     lines.append("")

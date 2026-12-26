@@ -98,3 +98,8 @@ Every assumption below was verified against `AGENTS.md`, `data/questions.md`, an
 
 3. **Exploratory waiver net effect by city**
    - Computed on night contribution before store cost (store cost is unchanged by the experiment) and scaled to the free-arm assigned users in each city (`(mean_free - mean_control) × N_free_city`), with 95% CIs from a stratified user-level bootstrap (2,000 reps, seed `20260928`). The four-city sum (`-Rs 263,484.51`) differs slightly from the unstratified overall Welch figure (`-Rs 263,247.90`) because each city's arm difference is weighted by its own free-arm share.
+
+4. **Phase 6 updates to `reports/decision_checks.md` and `reports/report.pdf`**
+   - Section 6 compares each city-week's estimated orders per store-night against **that week's own break-even** (`Rs 2,300 / weekly control pre-store margin per order`) so the volume gap and weekly contribution per order always agree in sign.
+   - Section 4 reports both **4a (avoidable store cost)** and **4b (unavoidable/fixed Rs 2,060,800.00 store cost across all 16 stores)** using the same city-level control bootstrap draws.
+   - `scripts/build_report_pdf.py` uses `reportlab==5.2.0` (pinned in `requirements.txt`) with bundled `DejaVuSans` / `DejaVuSansMono` Unicode TTF fonts from `matplotlib` and programmatically checks glyph coverage before building `reports/report.pdf`.

@@ -163,6 +163,12 @@ def test_fixed_seed_reproducibility_and_ci_bracketing(dc_bundle) -> None:
                     <= r[f"post_{ref_key}"]
                     <= r[f"post_{ref_key}_ci_high"]
                 )
+                assert (
+                    r[f"unavoidable_post_{ref_key}_ci_low"]
+                    <= r[f"unavoidable_post_{ref_key}"]
+                    <= r[f"unavoidable_post_{ref_key}_ci_high"]
+                )
+            assert r["pre_0pct_ci_low"] <= r["pre_0pct"] <= r["pre_0pct_ci_high"]
 
     w_city = dc["waiver_by_city"]
     for _, r in w_city["by_city"].iterrows():
@@ -186,6 +192,11 @@ def test_refund_ordering(dc_bundle) -> None:
 
     for _, r in dc["policy_comparison"].iterrows():
         assert r["post_0pct"] >= r["post_22pct"] >= r["post_100pct"]
+        assert (
+            r["unavoidable_post_0pct"]
+            >= r["unavoidable_post_22pct"]
+            >= r["unavoidable_post_100pct"]
+        )
 
 
 def test_algebraic_identities(dc_bundle) -> None:
@@ -276,9 +287,43 @@ def test_blr_mum_and_policy_reconciliation(dc_bundle) -> None:
     # Status quo matches unit_economics.md observed 8-week totals
     assert np.isclose(pol.loc["status_quo", "post_0pct"], -631513.43, atol=0.02)
 
-    # Weekly city estimates sum to 8-week city totals (0% refund)
+    # Unavoidable store-cost policy totals equal pre-store total minus sunk Rs 2,060,800.00
+    all4_sunk = float(pol.loc["status_quo", "store_cost_total"])
+    assert np.isclose(all4_sunk, 2_060_800.0, atol=1e-6)
+    for _, r in pol.iterrows():
+        assert np.isclose(r["unavoidable_store_cost_total"], all4_sunk, atol=1e-6)
+        for ref_key, _, _ in REFUND_RATES:
+            expected_pre = r[f"post_{ref_key}"] + r["store_cost_total"]
+            assert np.isclose(r[f"pre_{ref_key}"], expected_pre, atol=1e-6)
+            assert np.isclose(
+                r[f"unavoidable_post_{ref_key}"],
+                expected_pre - all4_sunk,
+                atol=1e-6,
+            )
+    # When store cost is unavoidable, Rs 25 fee across all 4 cities beats every other policy
+    for ref_key, _, _ in REFUND_RATES:
+        best_val = pol.loc["fee25_all4", f"unavoidable_post_{ref_key}"]
+        for other_key in ["status_quo", "fee25_blr_mum", "fee25_blr_only", "all_stopped"]:
+            assert best_val > pol.loc[other_key, f"unavoidable_post_{ref_key}"]
+
+    # Weekly city estimates sum to 8-week city totals (0% refund) and use each week's own break-even
     wk = dc["weekly_by_city"]
     assert len(wk) == 32  # 4 cities x 8 weeks
+    sc_per_night = dc["cost_params"]["night_store_cost_per_store_per_night_inr"]
+    for _, r in wk.iterrows():
+        assert np.isclose(
+            r["week_be_orders_per_sn"] * r["week_pre_store_per_order"],
+            sc_per_night,
+            atol=1e-9,
+        )
+        assert np.isclose(
+            r["gap_vs_be_orders_per_sn"],
+            r["est_orders_per_sn"] - r["week_be_orders_per_sn"],
+            atol=1e-9,
+        )
+        # Because each week uses its own break-even, gap and contribution/order always share the same sign
+        assert np.sign(r["gap_vs_be_orders_per_sn"]) == np.sign(r["est_contrib_per_order"])
+
     c8_0 = c8[c8["refund_key"] == "0pct"].set_index("city")
     for city in CITY_ORDER:
         w_sub = wk[wk["city"] == city]
@@ -312,8 +357,10 @@ def test_report_content_and_no_decision_wording() -> None:
     assert "weeks 13–16" in lower or "weeks 13-16" in lower
     assert "bengaluru + mumbai" in lower
     assert "policy comparison" in lower
+    assert "cannot be avoided" in lower
     assert "waiver net effect by city" in lower
     assert "weekly estimate by city" in lower
+    assert "week break-even orders / sn" in lower
 
     # Ensure no prescriptive decision wording leaked into the report
     for forbidden in [r"\brecommend\w*\b", r"\bshould\b", r"\bwe decide\b", r"\bour decision\b"]:

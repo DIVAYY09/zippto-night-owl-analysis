@@ -95,7 +95,7 @@ In `orders_fact`, each night order carries its store-night's equal per-order sha
 
 ## 3. Store-Level Night Results & Break-Even Orders per Store-Night
 
-Although assigned users are split 50/50 between treatment and control, post-launch night orders are **53.69%** free (Rs 0) and **46.31%** paid (Rs 25), giving an average delivery fee of **Rs 11.58** per night order. At those fees actually charged, **1 of 16** night-enabled stores are margin-positive. Break-even orders per store-night equals `Rs 2,300 / contribution_before_store_per_order`, which is **47.22** here versus **37.11** in Section 6 because mixed fees yield +Rs 48.71/order before store cost compared with +Rs 61.99/order when everyone pays the Rs 25 fee.
+Although assigned users are split 50/50 between treatment and control, post-launch night orders are **53.69%** free (Rs 0) and **46.31%** paid (Rs 25), giving an average delivery fee of **Rs 11.58** per night order. At those fees actually charged, **1 of 16** night-enabled stores is margin-positive. Break-even orders per store-night equals `Rs 2,300 / contribution_before_store_per_order`, which is **47.22** here versus **37.11** in Section 6 because mixed fees yield +Rs 48.71/order before store cost compared with +Rs 61.99/order when everyone pays the Rs 25 fee.
 
 ### 3a. City & Overall Break-Even Summary
 

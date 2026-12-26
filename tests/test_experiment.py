@@ -228,12 +228,16 @@ def test_experiment_notebook_executed_cleanly_no_warnings_or_local_paths() -> No
                 text = out.get("text", "")
                 assert "Warning" not in text, f"Warning leaked into stdout in cell {idx}: {text}"
                 assert not local_path_pattern.search(text), f"Local path in cell {idx} output: {text}"
+                assert "NaN" not in text, f"NaN leaked into stream output in cell {idx}"
             elif out.output_type in ("display_data", "execute_result"):
                 data = out.get("data", {})
                 if "image/png" in data:
                     png_count += 1
                 plain = data.get("text/plain", "")
+                html = data.get("text/html", "")
                 assert not local_path_pattern.search(plain), f"Local path in cell {idx} result: {plain}"
+                assert "NaN" not in plain, f"NaN leaked into text/plain output in cell {idx}"
+                assert "NaN" not in html, f"NaN leaked into text/html output in cell {idx}"
 
     # Expect all 5 static matplotlib charts (Balance, Main Effects, Novelty, Heterogeneity, Waiver Econ)
     assert png_count == 5, f"Expected 5 embedded static PNG charts, found {png_count}"
@@ -251,3 +255,8 @@ def test_experiment_notebook_executed_cleanly_no_warnings_or_local_paths() -> No
     assert "re-allocation" in raw_text
     assert "non-fee mix residual" in raw_text
     assert "descriptive" in raw_text.lower()
+    assert "p = < 1e-16" not in raw_text
+    assert "p < 1e-16" in raw_text
+    assert "(de..." not in raw_text
+    assert "Night contribution/order before store cost (descriptive)" in raw_text
+    assert "Night contribution/order after store cost (descriptive)" in raw_text

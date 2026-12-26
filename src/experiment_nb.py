@@ -15,13 +15,13 @@ from nbclient import NotebookClient
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def _fmt_p(p: float) -> str:
-    """Format a p-value cleanly without ever printing misleading exact 0.0000."""
+def _fmt_p_eq(p: float) -> str:
+    """Format a p-value with its operator ('p < 1e-16' or 'p = ...')."""
     if p < 1e-16:
-        return "< 1e-16"
+        return "p < 1e-16"
     if p < 1e-3:
-        return f"{p:.2e}"
-    return f"{p:.4f}"
+        return f"p = {p:.2e}"
+    return f"p = {p:.4f}"
 
 
 def _fmt_rs(val: float, signed: bool = False) -> str:
@@ -126,12 +126,12 @@ def build_and_execute_experiment_notebook(
     late_verdict = (
         f"remained statistically above zero in pooled Weeks 13–16 "
         f"(+{float(late['lift_pct']):.2f}%, 95% CI: +{float(late['lift_ci_low_pct']):.2f}% "
-        f"to +{float(late['lift_ci_high_pct']):.2f}%, p = {_fmt_p(float(late['p_value']))}), "
+        f"to +{float(late['lift_ci_high_pct']):.2f}%, {_fmt_p_eq(float(late['p_value']))}), "
         f"so the lift decayed sharply but did **not** disappear"
         if late_above_zero
         else f"had a 95% CI spanning zero in pooled Weeks 13–16 "
         f"({float(late['lift_pct']):+.2f}%, 95% CI: {float(late['lift_ci_low_pct']):+.2f}% "
-        f"to {float(late['lift_ci_high_pct']):+.2f}%, p = {_fmt_p(float(late['p_value']))})"
+        f"to {float(late['lift_ci_high_pct']):+.2f}%, {_fmt_p_eq(float(late['p_value']))})"
     )
 
     cells = [
@@ -141,11 +141,11 @@ def build_and_execute_experiment_notebook(
 ## Plain-Language Readout
 
 - **What was tested:** Starting **28 September 2026 (Week 9)**, Zippto assigned all **{int(srm['n_total']):,}** existing customers into two arms: **`free_delivery`** ({int(srm['n_free']):,} users, Rs 0 night delivery fee) versus **`control`** ({int(srm['n_control']):,} users, Rs 25 night delivery fee). Day orders carried Rs 15 in both arms with zero fee discrepancies across all delivered orders.
-- **Night order volume rose, while conversion showed no clear change:** Over Weeks 9–16, free night delivery raised night orders per assigned user by **+{float(m_ord['diff']):.4f}** (**+{float(m_ord['lift_pct']):.2f}%**, 95% CI: +{float(m_ord['lift_ci_low_pct']):.2f}% to +{float(m_ord['lift_ci_high_pct']):.2f}%, p = {_fmt_p(float(m_ord['p_value']))}). Night conversion (1+ night order) showed no clear change (**{100.0*float(m_conv['diff']):+.2f} pp**, 95% CI: {100.0*float(m_conv['ci_low']):+.2f} to {100.0*float(m_conv['ci_high']):+.2f} pp, p = {_fmt_p(float(m_conv['p_value']))}); Night AOV (**{_fmt_rs(float(m_aov['diff']), signed=True)}**, 95% CI: {_fmt_rs(float(m_aov['ci_low']), signed=True)} to {_fmt_rs(float(m_aov['ci_high']), signed=True)}, p = {_fmt_p(float(m_aov['p_value']))}; descriptive, since it conditions on placing a night order) also showed no clear difference.
-- **The lift decayed sharply, but did not vanish in pooled Weeks 13–16:** Weekly lift dropped from **+{float(early['lift_pct']):.2f}%** (95% CI: +{float(early['lift_ci_low_pct']):.2f}% to +{float(early['lift_ci_high_pct']):.2f}%) in Weeks 9–10 to **+{float(late['lift_pct']):.2f}%** in Weeks 13–16. The primary within-user decay test confirms a highly significant drop ({float(decay['diff_in_change']):+.4f} orders/user/week, 95% CI: {float(decay['ci_low']):+.4f} to {float(decay['ci_high']):+.4f}, p = {_fmt_p(float(decay['p_value']))}), yet the effect {late_verdict}.
-- **No detectable day-order spillover:** Post-launch day orders per user differed by **{float(sp_day['diff']):+.4f}** ({float(sp_day['lift_pct']):+.2f}%, 95% CI: {float(sp_day['lift_ci_low_pct']):+.2f}% to {float(sp_day['lift_ci_high_pct']):+.2f}%, p = {_fmt_p(float(sp_day['p_value']))}), showing neither measurable cannibalisation nor a day-order halo.
-- **Economic verdict — the waiver burns cash even before store cost:** Scaling the before-store contribution difference to the {int(we_all['n_free_users']):,} free-arm users gives a **net effect of {_fmt_rs(float(we_all['net_contrib_effect_c_inr']))}** (95% CI: {_fmt_rs(float(we_all['net_contrib_ci_low_inr']))} to {_fmt_rs(float(we_all['net_contrib_ci_high_inr']))}, p = {_fmt_p(float(we_all['net_contrib_p_value']))}) across Weeks 9–16, and **{_fmt_rs(float(we_late['net_contrib_effect_c_inr']))}** (95% CI: {_fmt_rs(float(we_late['net_contrib_ci_low_inr']))} to {_fmt_rs(float(we_late['net_contrib_ci_high_inr']))}) in Weeks 13–16 alone. Giving up Rs 25 on orders that would have occurred anyway ({_fmt_rs(float(we_all['inframarginal_fees_given_up_a_inr']))} overall) vastly outweighed the before-store contribution earned on incremental orders ({_fmt_rs(float(we_all['incremental_orders_contrib_b_inr']), signed=True)} overall).
-- **Randomisation and robustness hold up:** Minor baseline imbalances exist on signup tenure ({float(signup_bal['diff']):+.2f} days, SMD = {float(signup_bal['smd']):+.4f}, p = {_fmt_p(float(signup_bal['p_value']))}) and pre-launch active share ({100.0*float(active_bal['diff']):+.2f} pp, SMD = {float(active_bal['smd']):+.4f}, p = {_fmt_p(float(active_bal['p_value']))}), while SRM, city, pre-launch orders, and pre-launch GMV are balanced. Regression adjustment controlling for signup date, city, and pre-launch orders leaves every main effect virtually unchanged; rank tests and 99th-percentile outlier capping confirm the same direction and significance."""
+- **Night order volume rose, while conversion showed no clear change:** Over Weeks 9–16, free night delivery raised night orders per assigned user by **+{float(m_ord['diff']):.4f}** (**+{float(m_ord['lift_pct']):.2f}%**, 95% CI: +{float(m_ord['lift_ci_low_pct']):.2f}% to +{float(m_ord['lift_ci_high_pct']):.2f}%, {_fmt_p_eq(float(m_ord['p_value']))}). Night conversion (1+ night order) showed no clear change (**{100.0*float(m_conv['diff']):+.2f} pp**, 95% CI: {100.0*float(m_conv['ci_low']):+.2f} to {100.0*float(m_conv['ci_high']):+.2f} pp, {_fmt_p_eq(float(m_conv['p_value']))}); Night AOV (**{_fmt_rs(float(m_aov['diff']), signed=True)}**, 95% CI: {_fmt_rs(float(m_aov['ci_low']), signed=True)} to {_fmt_rs(float(m_aov['ci_high']), signed=True)}, {_fmt_p_eq(float(m_aov['p_value']))}; descriptive, since it conditions on placing a night order) also showed no clear difference.
+- **The lift decayed sharply, but did not vanish in pooled Weeks 13–16:** Weekly lift dropped from **+{float(early['lift_pct']):.2f}%** (95% CI: +{float(early['lift_ci_low_pct']):.2f}% to +{float(early['lift_ci_high_pct']):.2f}%) in Weeks 9–10 to **+{float(late['lift_pct']):.2f}%** in Weeks 13–16. The primary within-user decay test confirms a highly significant drop ({float(decay['diff_in_change']):+.4f} orders/user/week, 95% CI: {float(decay['ci_low']):+.4f} to {float(decay['ci_high']):+.4f}, {_fmt_p_eq(float(decay['p_value']))}), yet the effect {late_verdict}.
+- **No detectable day-order spillover:** Post-launch day orders per user differed by **{float(sp_day['diff']):+.4f}** ({float(sp_day['lift_pct']):+.2f}%, 95% CI: {float(sp_day['lift_ci_low_pct']):+.2f}% to {float(sp_day['lift_ci_high_pct']):+.2f}%, {_fmt_p_eq(float(sp_day['p_value']))}), showing neither measurable cannibalisation nor a day-order halo.
+- **Economic verdict — the waiver burns cash even before store cost:** Scaling the before-store contribution difference to the {int(we_all['n_free_users']):,} free-arm users gives a **net effect of {_fmt_rs(float(we_all['net_contrib_effect_c_inr']))}** (95% CI: {_fmt_rs(float(we_all['net_contrib_ci_low_inr']))} to {_fmt_rs(float(we_all['net_contrib_ci_high_inr']))}, {_fmt_p_eq(float(we_all['net_contrib_p_value']))}) across Weeks 9–16, and **{_fmt_rs(float(we_late['net_contrib_effect_c_inr']))}** (95% CI: {_fmt_rs(float(we_late['net_contrib_ci_low_inr']))} to {_fmt_rs(float(we_late['net_contrib_ci_high_inr']))}) in Weeks 13–16 alone. Giving up Rs 25 on orders that would have occurred anyway ({_fmt_rs(float(we_all['inframarginal_fees_given_up_a_inr']))} overall) vastly outweighed the before-store contribution earned on incremental orders ({_fmt_rs(float(we_all['incremental_orders_contrib_b_inr']), signed=True)} overall).
+- **Randomisation and robustness hold up:** Minor baseline imbalances exist on signup tenure ({float(signup_bal['diff']):+.2f} days, SMD = {float(signup_bal['smd']):+.4f}, {_fmt_p_eq(float(signup_bal['p_value']))}) and pre-launch active share ({100.0*float(active_bal['diff']):+.2f} pp, SMD = {float(active_bal['smd']):+.4f}, {_fmt_p_eq(float(active_bal['p_value']))}), while SRM, city, pre-launch orders, and pre-launch GMV are balanced. Regression adjustment controlling for signup date, city, and pre-launch orders leaves every main effect virtually unchanged; rank tests and 99th-percentile outlier capping confirm the same direction and significance."""
         ),
         new_code_cell(
             """import os
@@ -172,6 +172,8 @@ import pandas as pd
 from src.pipeline import load_raw_tables, run_cleaning
 from src.experiment import compute_all_experiment_metrics
 
+pd.set_option("display.max_colwidth", None)
+
 plt.rcParams.update({
     "figure.dpi": 120,
     "axes.spines.top": False,
@@ -184,12 +186,22 @@ plt.rcParams.update({
 
 def fmt_p(p: float) -> str:
     if pd.isna(p):
-        return ""
+        return "-"
     if p < 1e-16:
-        return "< 1e-16"
+        return "p < 1e-16"
     if p < 1e-3:
         return f"{p:.2e}"
     return f"{p:.4f}"
+
+
+def fmt_p_eq(p: float) -> str:
+    if pd.isna(p):
+        return "-"
+    if p < 1e-16:
+        return "p < 1e-16"
+    if p < 1e-3:
+        return f"p = {p:.2e}"
+    return f"p = {p:.4f}"
 
 
 con = duckdb.connect(":memory:")
@@ -227,12 +239,12 @@ print(
     f"Sample Ratio Test (50/50): free_delivery = {srm['n_free']:,} ({srm['free_share_pct']:.3f}%), "
     f"control = {srm['n_control']:,} ({srm['control_share_pct']:.3f}%), "
     f"diff = {srm['diff_users']:+,} users | "
-    f"chi2 = {srm['chi2_stat']:.4f}, p = {fmt_p(srm['chi2_p_value'])} "
-    f"(exact binomial p = {fmt_p(srm['binom_p_value'])})"
+    f"chi2 = {srm['chi2_stat']:.4f}, {fmt_p_eq(srm['chi2_p_value'])} "
+    f"(exact binomial {fmt_p_eq(srm['binom_p_value'])})"
 )
 print(
     f"City distribution chi-square (df={city_chi2['df']}): "
-    f"chi2 = {city_chi2['chi2_stat']:.4f}, p = {fmt_p(city_chi2['p_value'])}"
+    f"chi2 = {city_chi2['chi2_stat']:.4f}, {fmt_p_eq(city_chi2['p_value'])}"
 )
 
 bal_display = pd.DataFrame({
@@ -261,7 +273,7 @@ for yi, row in bal_plot.iterrows():
     ax.text(
         row["abs_smd"] + 0.0025,
         yi,
-        f"SMD={row['smd']:+.3f} (p={fmt_p(row['p_value'])})",
+        f"SMD={row['smd']:+.3f} ({fmt_p_eq(row['p_value'])})",
         va="center",
         ha="left",
         fontsize=8.5,
@@ -283,8 +295,8 @@ plt.show()"""
         ),
         new_markdown_cell(
             f"""**Plain-language verdict on randomisation:**
-- **Balanced:** Sample ratio ({int(srm['n_free']):,} vs {int(srm['n_control']):,}, p = {_fmt_p(float(srm['chi2_p_value']))}), city shares (joint chi-square p = {_fmt_p(float(city_chi2['p_value']))}, all per-city |SMD| <= 0.013), pre-launch orders ({float(pre_ord_bal['diff']):+.4f}, SMD = {float(pre_ord_bal['smd']):+.4f}, p = {_fmt_p(float(pre_ord_bal['p_value']))}), and pre-launch GMV ({_fmt_rs(float(pre_gmv_bal['diff']), signed=True)}, SMD = {float(pre_gmv_bal['smd']):+.4f}, p = {_fmt_p(float(pre_gmv_bal['p_value']))}).
-- **Imbalanced at p < 0.05:** Two covariates show small statistically significant imbalances — **signup tenure** ({float(signup_bal['diff']):+.2f} days, SMD = {float(signup_bal['smd']):+.4f}, p = {_fmt_p(float(signup_bal['p_value']))}; free-arm users signed up about 3 days later on average) and **pre-launch active share** ({100.0*float(active_bal['diff']):+.2f} pp, SMD = {float(active_bal['smd']):+.4f}, p = {_fmt_p(float(active_bal['p_value']))}; free-arm has slightly fewer zero-order pre-launch users even though total pre-launch orders and GMV are balanced).
+- **Balanced:** Sample ratio ({int(srm['n_free']):,} vs {int(srm['n_control']):,}, {_fmt_p_eq(float(srm['chi2_p_value']))}), city shares (joint chi-square {_fmt_p_eq(float(city_chi2['p_value']))}, all per-city |SMD| <= 0.013), pre-launch orders ({float(pre_ord_bal['diff']):+.4f}, SMD = {float(pre_ord_bal['smd']):+.4f}, {_fmt_p_eq(float(pre_ord_bal['p_value']))}), and pre-launch GMV ({_fmt_rs(float(pre_gmv_bal['diff']), signed=True)}, SMD = {float(pre_gmv_bal['smd']):+.4f}, {_fmt_p_eq(float(pre_gmv_bal['p_value']))}).
+- **Imbalanced at p < 0.05:** Two covariates show small statistically significant imbalances — **signup tenure** ({float(signup_bal['diff']):+.2f} days, SMD = {float(signup_bal['smd']):+.4f}, {_fmt_p_eq(float(signup_bal['p_value']))}; free-arm users signed up about 3 days later on average) and **pre-launch active share** ({100.0*float(active_bal['diff']):+.2f} pp, SMD = {float(active_bal['smd']):+.4f}, {_fmt_p_eq(float(active_bal['p_value']))}; free-arm has slightly fewer zero-order pre-launch users even though total pre-launch orders and GMV are balanced).
 - **Does it matter?** Practically, no: both |SMDs| (~0.026 and ~0.031) are well below the 0.05 threshold, and Section 2 directly tests sensitivity by comparing unadjusted effects against OLS regression-adjusted effects controlling for signup date, city, and pre-launch orders.
 
 ---
@@ -404,8 +416,8 @@ plt.show()"""
         new_markdown_cell(
             f"""**Key takeaways from Section 2:**
 1. **Baseline imbalance does not change any conclusion:** Controlling for city, signup date, and pre-launch orders moves the primary night-orders effect by only `{float(m_ord['adj_shift']):+.4f}` (`{float(m_ord['diff']):+.4f}` unadjusted vs `{float(m_ord['adj_diff']):+.4f}` adjusted), conversion by `{100.0*float(m_conv['adj_shift']):+.3f} pp`, Night AOV by `{_fmt_rs(float(m_aov['adj_shift']), signed=True)}`, and before-store contribution per user by `{_fmt_rs(float(m_pre_u['adj_shift']), signed=True)}`.
-2. **Conversion and basket size:** Night conversion (1+ night order) showed no clear change (**{100.0*float(m_conv['diff']):+.2f} pp**, 95% CI: {100.0*float(m_conv['ci_low']):+.2f} to {100.0*float(m_conv['ci_high']):+.2f} pp, p = {_fmt_p(float(m_conv['p_value']))}). Night AOV — a **descriptive** comparison because it conditions on post-treatment ordering behaviour — also showed no clear difference (`{_fmt_rs(float(m_aov['diff']), signed=True)}`, 95% CI: {_fmt_rs(float(m_aov['ci_low']), signed=True)} to {_fmt_rs(float(m_aov['ci_high']), signed=True)}, p = {_fmt_p(float(m_aov['p_value']))}).
-3. **Margin impact — before-store contribution is the money actually lost:** Per assigned user, night contribution **before** store cost fell by **{_fmt_rs(float(m_pre_u['diff']), signed=True)}** (95% CI: {_fmt_rs(float(m_pre_u['ci_low']), signed=True)} to {_fmt_rs(float(m_pre_u['ci_high']), signed=True)}, p = {_fmt_p(float(m_pre_u['p_value']))}); this is the real cash impact of the waiver. The larger after-store-cost gap between arms (**{_fmt_rs(float(m_post_u['diff']), signed=True)}/user**) is **partly re-allocation**: total night store cost is fixed across both arms combined, so the free-delivery arm absorbs a larger share of it simply because it places more orders. On a descriptive per-night-order basis (conditioning on post-treatment orders), contribution before store cost fell by **{_fmt_rs(float(m_pre_o['diff']), signed=True)}/order** (almost exactly the Rs 25 waived fee), and after allocated store cost by **{_fmt_rs(float(m_post_o['diff']), signed=True)}/order**.
+2. **Conversion and basket size:** Night conversion (1+ night order) showed no clear change (**{100.0*float(m_conv['diff']):+.2f} pp**, 95% CI: {100.0*float(m_conv['ci_low']):+.2f} to {100.0*float(m_conv['ci_high']):+.2f} pp, {_fmt_p_eq(float(m_conv['p_value']))}). Night AOV — a **descriptive** comparison because it conditions on post-treatment ordering behaviour — also showed no clear difference (`{_fmt_rs(float(m_aov['diff']), signed=True)}`, 95% CI: {_fmt_rs(float(m_aov['ci_low']), signed=True)} to {_fmt_rs(float(m_aov['ci_high']), signed=True)}, {_fmt_p_eq(float(m_aov['p_value']))}).
+3. **Margin impact — before-store contribution is the money actually lost:** Per assigned user, night contribution **before** store cost fell by **{_fmt_rs(float(m_pre_u['diff']), signed=True)}** (95% CI: {_fmt_rs(float(m_pre_u['ci_low']), signed=True)} to {_fmt_rs(float(m_pre_u['ci_high']), signed=True)}, {_fmt_p_eq(float(m_pre_u['p_value']))}); this is the real cash impact of the waiver. The larger after-store-cost gap between arms (**{_fmt_rs(float(m_post_u['diff']), signed=True)}/user**) is **partly re-allocation**: total night store cost is fixed across both arms combined, so the free-delivery arm absorbs a larger share of it simply because it places more orders. On a descriptive per-night-order basis (conditioning on post-treatment orders), contribution before store cost fell by **{_fmt_rs(float(m_pre_o['diff']), signed=True)}/order** (almost exactly the Rs 25 waived fee), and after allocated store cost by **{_fmt_rs(float(m_post_o['diff']), signed=True)}/order**.
 
 ---
 
@@ -460,7 +472,7 @@ print(
     f"  Control arm change (Late - Early): {decay['control_change']:+.5f} orders/user/week\\n"
     f"  Diff-in-change (Free - Control)  : {decay['diff_in_change']:+.5f} orders/user/week "
     f"(95% CI: [{decay['ci_low']:+.5f}, {decay['ci_high']:+.5f}], "
-    f"t = {decay['t_stat']:.2f}, p = {fmt_p(decay['p_value'])})"
+    f"t = {decay['t_stat']:.2f}, {fmt_p_eq(decay['p_value'])})"
 )
 pooled_display"""
         ),
@@ -516,8 +528,8 @@ plt.show()"""
         ),
         new_markdown_cell(
             f"""**Interpretation (following the computed intervals):**
-- **Sharp novelty decay is confirmed:** The primary within-user test shows the free-delivery arm slowed by `{float(decay['free_change']):+.4f}` orders/user/week from Weeks 9–10 to Weeks 13–16 while control edged up `{float(decay['control_change']):+.4f}`, a difference of **`{float(decay['diff_in_change']):+.4f}` orders/user/week** (95% CI: `{float(decay['ci_low']):+.4f}` to `{float(decay['ci_high']):+.4f}`, p = {_fmt_p(float(decay['p_value']))}).
-- **Do not overclaim from Week 16 alone:** Although Week 16 had a noisy point estimate of `{float(wk16['lift_pct']):+.2f}%` (95% CI: `{float(wk16['lift_ci_low_pct']):+.2f}%` to `{float(wk16['lift_ci_high_pct']):+.2f}%`), pooling Weeks 13–16 gives **+{float(late['lift_pct']):.2f}%** with a 95% CI of **+{float(late['lift_ci_low_pct']):.2f}% to +{float(late['lift_ci_high_pct']):.2f}%** (p = {_fmt_p(float(late['p_value']))}). Because the late-period CI sits strictly above zero, the right conclusion is that the lift **decayed sharply (by roughly three-quarters) but had not vanished** over Weeks 13–16.
+- **Sharp novelty decay is confirmed:** The primary within-user test shows the free-delivery arm slowed by `{float(decay['free_change']):+.4f}` orders/user/week from Weeks 9–10 to Weeks 13–16 while control edged up `{float(decay['control_change']):+.4f}`, a difference of **`{float(decay['diff_in_change']):+.4f}` orders/user/week** (95% CI: `{float(decay['ci_low']):+.4f}` to `{float(decay['ci_high']):+.4f}`, {_fmt_p_eq(float(decay['p_value']))}).
+- **Do not overclaim from Week 16 alone:** Although Week 16 had a noisy point estimate of `{float(wk16['lift_pct']):+.2f}%` (95% CI: `{float(wk16['lift_ci_low_pct']):+.2f}%` to `{float(wk16['lift_ci_high_pct']):+.2f}%`), pooling Weeks 13–16 gives **+{float(late['lift_pct']):.2f}%** with a 95% CI of **+{float(late['lift_ci_low_pct']):.2f}% to +{float(late['lift_ci_high_pct']):.2f}%** ({_fmt_p_eq(float(late['p_value']))}). Because the late-period CI sits strictly above zero, the right conclusion is that the lift **decayed sharply (by roughly three-quarters) but had not vanished** over Weeks 13–16.
 
 ---
 
@@ -542,14 +554,14 @@ sp_display = pd.DataFrame({
         for l, lo, hi in zip(sp["lift_pct"], sp["lift_ci_low_pct"], sp["lift_ci_high_pct"])
     ],
     "Unadj p": sp["p_value"].map(fmt_p),
-    "Reg-Adj Diff": sp["adj_diff"].round(4),
+    "Reg-Adj Diff": sp["adj_diff"].map(lambda v: "-" if pd.isna(v) else f"{v:.4f}"),
     "Reg-Adj p": sp["adj_p_value"].map(fmt_p),
 })
 sp_display"""
         ),
         new_markdown_cell(
-            f"""- **Day-order guardrail passes:** Post-launch day orders per user show no statistically significant difference ({float(sp_day['diff']):+.4f} orders/user, 95% CI: {float(sp_day['ci_low']):+.4f} to {float(sp_day['ci_high']):+.4f}, p = {_fmt_p(float(sp_day['p_value']))}; regression-adjusted {float(sp_day['adj_diff']):+.4f}, p = {_fmt_p(float(sp_day['adj_p_value']))}).
-- **Secondary day-GMV check:** Unadjusted post-launch day GMV per user is not statistically significant ({_fmt_rs(float(sp_gmv['diff']), signed=True)}, 95% CI: {_fmt_rs(float(sp_gmv['ci_low']), signed=True)} to {_fmt_rs(float(sp_gmv['ci_high']), signed=True)}, p = {_fmt_p(float(sp_gmv['p_value']))}); regression-adjusted day GMV is slightly positive ({_fmt_rs(float(sp_gmv['adj_diff']), signed=True)}, p = {_fmt_p(float(sp_gmv['adj_p_value']))}, ~1.5% of baseline), a small secondary signal that is sensitive to adjustment and not backed by a significant day-order count lift.
+            f"""- **Day-order guardrail passes:** Post-launch day orders per user show no statistically significant difference ({float(sp_day['diff']):+.4f} orders/user, 95% CI: {float(sp_day['ci_low']):+.4f} to {float(sp_day['ci_high']):+.4f}, {_fmt_p_eq(float(sp_day['p_value']))}; regression-adjusted {float(sp_day['adj_diff']):+.4f}, {_fmt_p_eq(float(sp_day['adj_p_value']))}).
+- **Secondary day-GMV check:** Unadjusted post-launch day GMV per user is not statistically significant ({_fmt_rs(float(sp_gmv['diff']), signed=True)}, 95% CI: {_fmt_rs(float(sp_gmv['ci_low']), signed=True)} to {_fmt_rs(float(sp_gmv['ci_high']), signed=True)}, {_fmt_p_eq(float(sp_gmv['p_value']))}); regression-adjusted day GMV is slightly positive ({_fmt_rs(float(sp_gmv['adj_diff']), signed=True)}, {_fmt_p_eq(float(sp_gmv['adj_p_value']))}, ~1.5% of baseline), a small secondary signal that is sensitive to adjustment and not backed by a significant day-order count lift.
 
 ### 4.2 Exploratory Heterogeneity by City & Pre-Launch Order Frequency
 
@@ -639,7 +651,7 @@ plt.tight_layout(rect=[0, 0.06, 1, 0.94])
 plt.show()"""
         ),
         new_markdown_cell(
-            f"""**Exploratory pattern:** Every city and every pre-launch order frequency tier shows a positive night-order point estimate (Hyderabad's 95% CI slightly crosses zero at `{float(hyd_city['lift_ci_low_pct']):+.2f}%` to `{float(hyd_city['lift_ci_high_pct']):+.2f}%`, p = {_fmt_p(float(hyd_city['p_value']))}), and **every single city and prior-frequency tier loses before-store contribution per user** (between {_fmt_rs(sub_max_pre)} and {_fmt_rs(sub_min_pre)} per user). There is no subgroup where the Rs 25 waiver pays for itself.
+            f"""**Exploratory pattern:** Every city and every pre-launch order frequency tier shows a positive night-order point estimate (Hyderabad's 95% CI slightly crosses zero at `{float(hyd_city['lift_ci_low_pct']):+.2f}%` to `{float(hyd_city['lift_ci_high_pct']):+.2f}%`, {_fmt_p_eq(float(hyd_city['p_value']))}), and **every single city and prior-frequency tier loses before-store contribution per user** (between {_fmt_rs(sub_max_pre)} and {_fmt_rs(sub_min_pre)} per user). There is no subgroup where the Rs 25 waiver pays for itself.
 
 ---
 
@@ -681,8 +693,8 @@ cap_display"""
         ),
         new_markdown_cell(
             f"""**Robustness verdict:**
-- **Non-parametric rank tests agree:** Across all 42,000 ITT users, Mann-Whitney U confirms higher night order counts in `free_delivery` (p = {_fmt_p(float(rb_rank.iloc[0]['p_value']))}) and lower before-store contribution per user (p = {_fmt_p(float(rb_rank.iloc[2]['p_value']))}). A **descriptive** rank comparison restricted to active night buyers (1+ order, which conditions on post-treatment behaviour) shows higher order counts in the free arm (P(Free > Ctrl) = {float(rb_rank.iloc[1]['prob_free_gt_ctrl']):.4f}, p = {_fmt_p(float(rb_rank.iloc[1]['p_value']))}).
-- **Outliers do not drive the result:** Capping night orders at the 99th percentile ({int(cap_99['cap_value'])} orders, affecting {int(cap_99['users_capped'])} users) yields a **+{float(cap_99['lift_pct']):.2f}%** lift (95% CI: +{float(cap_99['lift_ci_low_pct']):.2f}% to +{float(cap_99['lift_ci_high_pct']):.2f}%, p = {_fmt_p(float(cap_99['p_value']))}) — virtually identical to the uncapped +{float(m_ord['lift_pct']):.2f}% headline.
+- **Non-parametric rank tests agree:** Across all 42,000 ITT users, Mann-Whitney U confirms higher night order counts in `free_delivery` ({_fmt_p_eq(float(rb_rank.iloc[0]['p_value']))}) and lower before-store contribution per user ({_fmt_p_eq(float(rb_rank.iloc[2]['p_value']))}). A **descriptive** rank comparison restricted to active night buyers (1+ order, which conditions on post-treatment behaviour) shows higher order counts in the free arm (P(Free > Ctrl) = {float(rb_rank.iloc[1]['prob_free_gt_ctrl']):.4f}, {_fmt_p_eq(float(rb_rank.iloc[1]['p_value']))}).
+- **Outliers do not drive the result:** Capping night orders at the 99th percentile ({int(cap_99['cap_value'])} orders, affecting {int(cap_99['users_capped'])} users) yields a **+{float(cap_99['lift_pct']):.2f}%** lift (95% CI: +{float(cap_99['lift_ci_low_pct']):.2f}% to +{float(cap_99['lift_ci_high_pct']):.2f}%, {_fmt_p_eq(float(cap_99['p_value']))}) — virtually identical to the uncapped +{float(m_ord['lift_pct']):.2f}% headline.
 
 ---
 
@@ -802,21 +814,21 @@ canc = exp["threats"]["cancellations_by_arm"].copy()
 diag = ops.merge(canc[["experiment_group", "cancelled", "cancellation_rate_pct"]], on="experiment_group")
 print(
     f"Arm-level operational diagnostics (post-launch night):\\n"
-    f"  On-time % diff (Free - Control) : {exp['threats']['on_time_diff_pp']:+.2f} pp (p = {fmt_p(exp['threats']['on_time_p_value'])})\\n"
+    f"  On-time % diff (Free - Control) : {exp['threats']['on_time_diff_pp']:+.2f} pp ({fmt_p_eq(exp['threats']['on_time_p_value'])})\\n"
     f"  Cancellation rate chi2 p-value  : {fmt_p(exp['threats']['cancellation_p_value'])}\\n"
-    f"  Refund Rs/user diff (Free-Ctrl) : Rs {exp['threats']['refund_per_user_diff']:+.2f} (p = {fmt_p(exp['threats']['refund_per_user_p_value'])})"
+    f"  Refund Rs/user diff (Free-Ctrl) : Rs {exp['threats']['refund_per_user_diff']:+.2f} ({fmt_p_eq(exp['threats']['refund_per_user_p_value'])})"
 )
 diag.round(2)"""
         ),
         new_markdown_cell(
             f"""| Threat | Mechanism | What the Data Can Say | What the Data Cannot Say |
 |---|---|---|---|
-| **1. SUTVA / shared rider & store capacity** | Both arms share the same 16 night stores and rider fleet; extra free-delivery demand could congest delivery and suppress control orders, inflating apparent lift. | Night on-time % (`{float(ops.loc['free_delivery', 'on_time_pct']):.2f}%` free vs `{float(ops.loc['control', 'on_time_pct']):.2f}%` control, p = {_fmt_p(float(th['on_time_p_value']))}) and mean delivery time (`{float(ops.loc['free_delivery', 'avg_delivered_minutes']):.2f}` vs `{float(ops.loc['control', 'avg_delivered_minutes']):.2f}` min) are indistinguishable between arms. | Market-wide congestion hits **both** arms simultaneously, so an individual-randomised test cannot observe whether control demand would be higher (or lower) if all users faced Rs 25 (requires cluster/switchback randomisation). |
-| **2. Short 8-week horizon & habit formation** | Growth argues waiving delivery fees builds a sticky night-ordering habit that pays off after the fee returns. | Over Weeks 9–16, lift fell sharply from +{float(early['lift_pct']):.2f}% (Weeks 9–10) to +{float(late['lift_pct']):.2f}% (Weeks 13–16, p = {_fmt_p(float(decay['p_value']))}), while night conversion showed no clear change ({100.0*float(m_conv['diff']):+.2f} pp, 95% CI: {100.0*float(m_conv['ci_low']):+.2f} to {100.0*float(m_conv['ci_high']):+.2f} pp, p = {_fmt_p(float(m_conv['p_value']))}). | Only 8 post-launch weeks exist and the fee was never reinstated for the free arm, so we cannot observe post-waiver retention or multi-quarter LTV. |
+| **1. SUTVA / shared rider & store capacity** | Both arms share the same 16 night stores and rider fleet; extra free-delivery demand could congest delivery and suppress control orders, inflating apparent lift. | Night on-time % (`{float(ops.loc['free_delivery', 'on_time_pct']):.2f}%` free vs `{float(ops.loc['control', 'on_time_pct']):.2f}%` control, {_fmt_p_eq(float(th['on_time_p_value']))}) and mean delivery time (`{float(ops.loc['free_delivery', 'avg_delivered_minutes']):.2f}` vs `{float(ops.loc['control', 'avg_delivered_minutes']):.2f}` min) are indistinguishable between arms. | Market-wide congestion hits **both** arms simultaneously, so an individual-randomised test cannot observe whether control demand would be higher (or lower) if all users faced Rs 25 (requires cluster/switchback randomisation). |
+| **2. Short 8-week horizon & habit formation** | Growth argues waiving delivery fees builds a sticky night-ordering habit that pays off after the fee returns. | Over Weeks 9–16, lift fell sharply from +{float(early['lift_pct']):.2f}% (Weeks 9–10) to +{float(late['lift_pct']):.2f}% (Weeks 13–16, {_fmt_p_eq(float(decay['p_value']))}), while night conversion showed no clear change ({100.0*float(m_conv['diff']):+.2f} pp, 95% CI: {100.0*float(m_conv['ci_low']):+.2f} to {100.0*float(m_conv['ci_high']):+.2f} pp, {_fmt_p_eq(float(m_conv['p_value']))}). | Only 8 post-launch weeks exist and the fee was never reinstated for the free arm, so we cannot observe post-waiver retention or multi-quarter LTV. |
 | **3. Store-cost allocation across arms** | Total night store cost is fixed (Rs 2,300/store-night across both arms combined), so the after-store-cost gap between arms is partly re-allocation: the free arm absorbs more of the fixed store cost simply because it has more orders. | **Before-store contribution ({_fmt_rs(float(m_pre_u['diff']), signed=True)}/user) is the money actually lost by the waiver**; we show after-store contribution ({_fmt_rs(float(m_post_u['diff']), signed=True)}/user) alongside it with this re-allocation caveat. | Whether the incremental night volume (~{float(we_all['incremental_night_orders']):,.0f} orders) would change store-level staffing or fixed-cost commitments over a longer rollout. |
-| **4. Excluded cancellation & refund costs** | Primary contribution ignores refunds and assigns Rs 0 cost to cancelled orders. | Night refund rate is similar across arms (`{float(ops.loc['free_delivery', 'refund_rate_gmv_pct']):.2f}%` vs `{float(ops.loc['control', 'refund_rate_gmv_pct']):.2f}%` of GMV) and night cancellation rates differ slightly (`{float(canc.loc['free_delivery', 'cancellation_rate_pct']):.2f}%` vs `{float(canc.loc['control', 'cancellation_rate_pct']):.2f}%`, p = {_fmt_p(float(th['cancellation_p_value']))}), so including refunds or cancellation costs would make the waiver look **worse**, not better. | Unrecorded operational costs per cancelled order (wasted picking time, idle rider dispatch) are not in `cost_sheet.json`. |
+| **4. Excluded cancellation & refund costs** | Primary contribution ignores refunds and assigns Rs 0 cost to cancelled orders. | Night refund rate is similar across arms (`{float(ops.loc['free_delivery', 'refund_rate_gmv_pct']):.2f}%` vs `{float(ops.loc['control', 'refund_rate_gmv_pct']):.2f}%` of GMV) and night cancellation rates differ slightly (`{float(canc.loc['free_delivery', 'cancellation_rate_pct']):.2f}%` vs `{float(canc.loc['control', 'cancellation_rate_pct']):.2f}%`, {_fmt_p_eq(float(th['cancellation_p_value']))}), so including refunds or cancellation costs would make the waiver look **worse**, not better. | Unrecorded operational costs per cancelled order (wasted picking time, idle rider dispatch) are not in `cost_sheet.json`. |
 | **5. Single price point & existing-user cohort** | Only Rs 0 vs Rs 25 was tested on existing users (all 42,000 signed up on or before Week 1). | We have causal estimates with the intervals shown for Rs 0 vs Rs 25 among existing users and zero evidence of a profitable subgroup across cities or prior-frequency tiers. | Demand elasticity at intermediate fees (Rs 10–15), minimum-order-value thresholds (e.g., free delivery above Rs 600), targeted first-order coupons, or new-customer acquisition effects. |
-| **6. Multiplicity in exploratory cuts** | Weekly, city, and pre-launch frequency splits involve multiple hypothesis tests. | All subgroup cuts are explicitly labelled exploratory and show the same negative before-store contribution direction everywhere. | Individual subgroup p-values (such as Hyderabad's p = {_fmt_p(float(hyd_city['p_value']))} or Week 16's {float(wk16['lift_pct']):+.2f}%) should not be over-interpreted as standalone findings without pre-registered follow-up tests. |"""
+| **6. Multiplicity in exploratory cuts** | Weekly, city, and pre-launch frequency splits involve multiple hypothesis tests. | All subgroup cuts are explicitly labelled exploratory and show the same negative before-store contribution direction everywhere. | Individual subgroup p-values (such as Hyderabad's {_fmt_p_eq(float(hyd_city['p_value']))} or Week 16's {float(wk16['lift_pct']):+.2f}%) should not be over-interpreted as standalone findings without pre-registered follow-up tests. |"""
         ),
     ]
 
