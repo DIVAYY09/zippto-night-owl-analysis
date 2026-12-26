@@ -3,7 +3,6 @@
 *Based on 28 September to 22 November 2026 (8 weeks).*
 
 ## Decision
-
 1. End free night delivery. Charge everyone Rs 25.
 2. Stop nights in Gurugram and Hyderabad.
 3. Keep Bengaluru. Review it after 4 weeks.
@@ -46,4 +45,4 @@ Finance and Operations should confirm the store cost is avoidable before anythin
 
 ---
 
-*Zippto Night Owl | 28 Sep–22 Nov 2026 | Page 1 of 1*[cite: 1]
+*Zippto Night Owl | 28 Sep–22 Nov 2026 | Page 1 of 1
