@@ -307,15 +307,24 @@ def test_apptest_all_filters_night_day_dash_and_reset() -> None:
     at.selectbox(key="filter_hours").set_value("Night").run()
     assert not at.exception
     md_n = _all_markdown(at)
-    assert "Day is shown as '-'" in md_n
-    assert '<td class="num">-</td>' in md_n
+    assert "Night hours only." in md_n
+    assert md_n.count('<td class="num">-</td>') >= 12
 
     # Day-only: Night column shows "-" in summary table and receipt
     at.selectbox(key="filter_hours").set_value("Day").run()
     assert not at.exception
     md_d = _all_markdown(at)
-    assert "Night is shown as '-'" in md_d
-    assert '<td class="num">-</td>' in md_d
+    assert "Day hours only." in md_d
+    assert md_d.count('<td class="num">-</td>') >= 12
+
+    # Card titles follow week selection (no fixed "Since launch" on other weeks)
+    at.selectbox(key="filter_hours").set_value("All").run()
+    at.slider(key="filter_weeks").set_value((1, 8)).run()
+    assert not at.exception
+    md_pre = _all_markdown(at)
+    assert "Since launch" not in md_pre
+    assert "Pre-launch" in md_pre
+    at.slider(key="filter_weeks").set_value((9, 16)).run()
 
     # Every individual hour option
     for h_opt in HOURS_FILTER_OPTIONS:
@@ -476,7 +485,7 @@ def test_apptest_empty_retrospective_small_sample_and_explore_orders(
     at.button(key="btn_reset_filters").click().run()
     at.button(key="nav_explore").click().run()
     assert not at.exception
-    assert "Orders appear after you choose a store." in _all_markdown(at)
+    assert len(at.dataframe) == 0
 
     at.button(key="btn_explore_city_Mumbai").click().run()
     assert not at.exception

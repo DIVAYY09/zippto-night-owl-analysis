@@ -1,0 +1,632 @@
+/* Zippto Night Owl — editorial stylesheet (8px spacing scale, IBM Plex Sans) */
+
+:root {
+  --zno-bg: #E9EBEE;
+  --zno-surface: #F5F6F8;
+  --zno-text: #2B303A;
+  --zno-muted: #5C6470;
+  --zno-border: #D3D7DE;
+  --zno-night: #454E9E;
+  --zno-day: #80591C;
+  --zno-positive: #3F6B52;
+  --zno-negative: #A3463A;
+
+  --zno-font: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  --zno-space-1: 8px;
+  --zno-space-2: 16px;
+  --zno-space-3: 24px;
+  --zno-space-4: 32px;
+  --zno-space-5: 40px;
+}
+
+/* Base page & overflow containment */
+html,
+body,
+.stApp,
+section[data-testid="stMain"] {
+  font-family: var(--zno-font);
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--zno-text);
+  background-color: var(--zno-bg);
+  overflow-x: clip;
+}
+
+section[data-testid="stSidebar"],
+[data-testid="collapsedControl"] {
+  display: none !important;
+}
+
+/* Centred 1280px max content area with 40px page sides (16px on phones) */
+.stMainBlockContainer,
+.block-container {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: 1360px !important; /* 1280px content + 40px left + 40px right */
+  margin-left: auto !important;
+  margin-right: auto !important;
+  padding-top: 64px !important;
+  padding-bottom: 48px !important;
+  padding-left: 40px !important;
+  padding-right: 40px !important;
+}
+
+/* Prevent flex children from pushing wider than their container on wide screens */
+div[data-testid="stElementContainer"],
+div[data-testid="stVerticalBlock"],
+.stHorizontalBlock,
+div[data-testid="stHorizontalBlock"] {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (min-width: 961px) {
+  .stColumn,
+  div[data-testid="stColumn"] {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+/* Default vertical rhythm on 8px scale; 32px between sections, 24px under headings */
+div[data-testid="stVerticalBlock"] {
+  gap: 16px;
+}
+
+.st-key-zno_page,
+.st-key-zno_page > div[data-testid="stVerticalBlock"] {
+  gap: 0 !important;
+}
+
+.st-key-zno_chrome {
+  margin-bottom: 32px !important;
+}
+
+.st-key-zno_chrome,
+.st-key-zno_chrome > div[data-testid="stVerticalBlock"] {
+  gap: 16px !important;
+}
+
+.st-key-zno_head_block {
+  margin-bottom: 24px !important;
+}
+
+.st-key-zno_head_block,
+.st-key-zno_head_block > div[data-testid="stVerticalBlock"] {
+  gap: 16px !important;
+}
+
+.st-key-zno_sections,
+.st-key-zno_sections > div[data-testid="stVerticalBlock"] {
+  gap: 32px !important;
+}
+
+.st-key-zno_presets_section,
+.st-key-zno_presets_section > div[data-testid="stVerticalBlock"] {
+  gap: 0 !important;
+}
+
+/* Surface palette (no pure white on inputs, selects, buttons, popovers) */
+div[data-baseweb="select"] > div,
+div[data-testid="stPopover"] > button,
+button[data-testid="stBaseButton-secondary"],
+button[data-testid="stBaseButton-secondaryFormSubmit"],
+div[data-testid="stTextInput"] input,
+div[data-testid="stNumberInput"] input,
+div[data-baseweb="popover"] > div,
+ul[role="listbox"] {
+  background-color: var(--zno-surface) !important;
+  border-color: var(--zno-border) !important;
+  color: var(--zno-text) !important;
+  font-family: var(--zno-font) !important;
+}
+
+button[data-testid="stBaseButton-primary"] {
+  background-color: var(--zno-surface) !important;
+  color: var(--zno-text) !important;
+  border: 1.5px solid var(--zno-night) !important;
+  font-weight: 600 !important;
+  font-family: var(--zno-font) !important;
+}
+
+button[data-testid="stBaseButton-secondary"]:hover,
+button[data-testid="stBaseButton-secondaryFormSubmit"]:hover {
+  border-color: var(--zno-night) !important;
+}
+
+/* Brand & dedicated navigation row */
+.zno-brand {
+  font-family: var(--zno-font);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: var(--zno-text);
+  margin: 0;
+}
+
+.st-key-zno_nav_bar {
+  border-bottom: 1px solid var(--zno-border);
+  padding-bottom: 0;
+  margin: 0;
+}
+
+.st-key-zno_nav_bar > div,
+.st-key-zno_nav_bar [data-testid="stElementContainer"],
+.st-key-zno_ask_presets > div,
+.st-key-zno_ask_presets [data-testid="stElementContainer"],
+.st-key-zno_forecast_cities > div,
+.st-key-zno_forecast_cities [data-testid="stElementContainer"],
+.st-key-zno_explore_city_bar > div,
+.st-key-zno_explore_city_bar [data-testid="stElementContainer"] {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  max-width: 100% !important;
+}
+
+.st-key-zno_nav_bar button {
+  white-space: nowrap !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  width: auto !important;
+  min-width: max-content !important;
+  padding: 8px 4px 12px 4px !important;
+  min-height: 40px !important;
+  border-radius: 0 !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.st-key-zno_nav_bar button p {
+  white-space: nowrap !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  font-size: 15px !important;
+  line-height: 1.4 !important;
+}
+
+.st-key-zno_nav_bar button[data-testid="stBaseButton-primary"] {
+  color: var(--zno-text) !important;
+  border: none !important;
+  border-bottom: 2px solid var(--zno-night) !important;
+  font-weight: 600 !important;
+}
+
+.st-key-zno_nav_bar button[data-testid="stBaseButton-tertiary"] {
+  color: var(--zno-muted) !important;
+  border: none !important;
+  border-bottom: 2px solid transparent !important;
+  font-weight: 400 !important;
+}
+
+.st-key-zno_nav_bar button[data-testid="stBaseButton-tertiary"]:hover {
+  color: var(--zno-text) !important;
+}
+
+.st-key-zno_ask_presets button,
+.st-key-zno_ask_presets button p,
+.st-key-zno_forecast_cities button,
+.st-key-zno_forecast_cities button p,
+.st-key-zno_explore_city_bar button,
+.st-key-zno_explore_city_bar button p {
+  white-space: nowrap !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  min-width: max-content !important;
+}
+
+/* Filter bar */
+.st-key-zno_filter_bar {
+  align-items: center !important;
+}
+
+.st-key-zno_filter_bar [data-testid="stElementContainer"] {
+  max-width: 100% !important;
+}
+
+.st-key-zno_filter_bar div[data-testid="stPopover"] > button {
+  white-space: nowrap !important;
+  padding-left: 16px !important;
+  padding-right: 16px !important;
+}
+
+/* Typography hierarchy (IBM Plex Sans, max 70ch measure) */
+.zno-header {
+  margin: 0;
+  padding: 0;
+}
+
+.zno-headline {
+  font-family: var(--zno-font) !important;
+  font-size: 28px !important;
+  font-weight: 600 !important;
+  line-height: 1.25 !important;
+  letter-spacing: -0.02em !important;
+  color: var(--zno-text) !important;
+  max-width: 70ch !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.zno-header--with-subline .zno-headline {
+  margin-bottom: 8px !important;
+}
+
+.zno-subline {
+  font-family: var(--zno-font);
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--zno-muted);
+  max-width: 70ch;
+  margin: 0;
+}
+
+.zno-section-heading {
+  font-family: var(--zno-font) !important;
+  font-size: 18px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  color: var(--zno-text) !important;
+  max-width: 70ch !important;
+  margin: 0 !important;
+  padding: 0 0 24px 0 !important;
+}
+
+.zno-note {
+  font-family: var(--zno-font);
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--zno-muted);
+  max-width: 70ch;
+  margin: 0;
+}
+
+.zno-card .zno-note,
+[class*="st-key-zno_card_"] .zno-note,
+div[data-testid="stExpander"] .zno-note {
+  margin-top: 16px;
+}
+
+.zno-control-label {
+  font-family: var(--zno-font);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.6;
+  color: var(--zno-muted);
+  margin: 0 8px 0 0;
+}
+
+.zno-alert {
+  background-color: var(--zno-surface);
+  border: 1px solid var(--zno-border);
+  border-left: 3px solid var(--zno-day);
+  border-radius: 6px;
+  padding: 12px 16px;
+  font-family: var(--zno-font);
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--zno-text);
+  max-width: 70ch;
+  margin: 0;
+}
+
+.zno-alert-warn {
+  border-left-color: var(--zno-negative);
+}
+
+/* Single-border card system (24px inside cards, 18px title with 24px below) */
+.zno-card,
+[class*="st-key-zno_card_"] {
+  background-color: var(--zno-surface) !important;
+  border: 1px solid var(--zno-border) !important;
+  border-radius: 8px !important;
+  padding: 24px !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+}
+
+[class*="st-key-zno_card_"],
+[class*="st-key-zno_card_"] > div[data-testid="stVerticalBlock"] {
+  gap: 0 !important;
+}
+
+.zno-card-title {
+  font-family: var(--zno-font) !important;
+  font-size: 18px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  color: var(--zno-text) !important;
+  max-width: 70ch !important;
+  margin: 0 !important;
+  padding: 0 0 24px 0 !important;
+}
+
+.zno-card-subhead {
+  font-family: var(--zno-font) !important;
+  font-size: 18px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  color: var(--zno-text) !important;
+  max-width: 70ch !important;
+  margin: 0 !important;
+  padding: 24px 0 24px 0 !important;
+}
+
+/* Footer control rows inside Explore cards */
+.st-key-zno_explore_city_bar,
+.st-key-zno_explore_store_bar {
+  margin-top: 24px !important;
+}
+
+.st-key-zno_explore_orders_bar {
+  margin-bottom: 16px !important;
+}
+
+/* Strip nested borders inside cards (dataframes, code blocks, plotly) */
+[class*="st-key-zno_card_"] [data-testid="stDataFrame"],
+[class*="st-key-zno_card_"] [data-testid="stDataFrame"] > div,
+[class*="st-key-zno_card_"] [data-testid="stCode"],
+[class*="st-key-zno_card_"] [data-testid="stCode"] pre,
+[class*="st-key-zno_card_"] [data-testid="stPlotlyChart"] {
+  border: none !important;
+  box-shadow: none !important;
+  max-width: 100% !important;
+}
+
+/* Collapsible cards (st.expander): single outer border, 24px padding, 18px title */
+div[data-testid="stExpander"] {
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+div[data-testid="stExpander"] details {
+  background-color: var(--zno-surface) !important;
+  border: 1px solid var(--zno-border) !important;
+  border-radius: 8px !important;
+  overflow: hidden !important;
+}
+
+div[data-testid="stExpander"] summary {
+  padding: 20px 24px !important;
+  background-color: var(--zno-surface) !important;
+}
+
+div[data-testid="stExpander"] summary p {
+  font-family: var(--zno-font) !important;
+  font-size: 18px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  color: var(--zno-text) !important;
+  max-width: 70ch !important;
+}
+
+div[data-testid="stExpanderDetails"] {
+  padding: 4px 24px 24px 24px !important;
+  border-top: none !important;
+}
+
+/* Horizontal table scroll container inside cards */
+.zno-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Tables: 14px type, 12px x 16px cells, tabular numerals, hairline row rules */
+table.zno-table,
+table.zno-table th,
+table.zno-table td {
+  border: none !important;
+  background-color: transparent;
+}
+
+table.zno-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--zno-font);
+  font-size: 14px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+
+table.zno-table th {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--zno-muted);
+  text-align: left;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--zno-border) !important;
+  white-space: nowrap;
+}
+
+table.zno-table td {
+  font-size: 14px;
+  color: var(--zno-text);
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--zno-border) !important;
+  white-space: nowrap;
+}
+
+table.zno-table th.num,
+table.zno-table td.num {
+  text-align: right;
+}
+
+table.zno-table tbody tr:last-child td {
+  border-bottom: none !important;
+}
+
+/* On narrow screens, allow the label column of 2-3 column cards to wrap cleanly */
+@media (max-width: 640px) {
+  table.zno-table--wrap-first td:first-child,
+  table.zno-table--wrap-first th:first-child {
+    white-space: normal;
+  }
+}
+
+table.zno-table tr.zno-active-row td {
+  background-color: var(--zno-bg);
+}
+
+table.zno-table tr.zno-active-row td:first-child {
+  font-weight: 600;
+}
+
+/* Receipt table: dashed horizontal rules, bold total row */
+table.zno-receipt-table td {
+  border-bottom: 1px dashed var(--zno-border) !important;
+}
+
+table.zno-receipt-table tr.zno-receipt-total td {
+  border-top: 1px solid var(--zno-border) !important;
+  border-bottom: none !important;
+  padding-top: 16px;
+  padding-bottom: 12px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* Semantic text colors */
+.zno-night {
+  color: var(--zno-night) !important;
+  font-weight: 500;
+}
+
+.zno-day {
+  color: var(--zno-day) !important;
+  font-weight: 500;
+}
+
+.zno-loss {
+  color: var(--zno-negative) !important;
+  font-weight: 600;
+}
+
+.zno-gain {
+  color: var(--zno-positive) !important;
+  font-weight: 600;
+}
+
+.zno-muted {
+  color: var(--zno-muted) !important;
+}
+
+/* Inline proportional loss/gain bar in Why city table */
+.zno-bar-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  width: 100%;
+}
+
+.zno-bar-track {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 144px;
+  height: 10px;
+}
+
+.zno-bar-track-gain {
+  justify-content: flex-start;
+}
+
+.zno-bar-fill-loss {
+  height: 10px;
+  background-color: var(--zno-negative);
+  border-radius: 2px;
+}
+
+.zno-bar-fill-gain {
+  height: 10px;
+  background-color: var(--zno-positive);
+  border-radius: 2px;
+}
+
+.zno-bar-num {
+  display: inline-block;
+  min-width: 64px;
+  text-align: right;
+}
+
+/* Ask scalar readout inside its Result card (no nested border) */
+.zno-ask-scalar {
+  font-variant-numeric: tabular-nums;
+  padding: 0;
+  margin: 0;
+}
+
+.zno-ask-scalar-label {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--zno-muted);
+  margin-bottom: 8px;
+}
+
+.zno-ask-scalar-val {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--zno-text);
+}
+
+/* Responsive breakpoint: stack multi-column grids at <= 960px (900px & 390px) */
+@media (max-width: 960px) {
+  [class*="st-key-zno_two_col_"] .stHorizontalBlock,
+  [class*="st-key-zno_two_col_"] div[data-testid="stHorizontalBlock"],
+  section[data-testid="stMain"] .stHorizontalBlock {
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    gap: 32px !important;
+  }
+
+  [class*="st-key-zno_two_col_"] .stColumn,
+  [class*="st-key-zno_two_col_"] div[data-testid="stColumn"],
+  section[data-testid="stMain"] .stHorizontalBlock > .stColumn,
+  section[data-testid="stMain"] .stHorizontalBlock > div[data-testid="stColumn"] {
+    width: 100% !important;
+    flex: 1 1 100% !important;
+    min-width: 100% !important;
+    max-width: 100% !important;
+  }
+}
+
+/* Responsive breakpoint: phones (<= 640px, including 390px) */
+@media (max-width: 640px) {
+  .stMainBlockContainer,
+  .block-container {
+    padding-top: 56px !important;
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+    padding-bottom: 32px !important;
+  }
+
+  .st-key-zno_nav_bar,
+  .st-key-zno_nav_bar > div {
+    row-gap: 4px !important;
+    column-gap: 16px !important;
+  }
+
+  .st-key-zno_nav_bar button {
+    min-height: 36px !important;
+    padding: 6px 2px 8px 2px !important;
+  }
+
+  .zno-bar-track {
+    width: 80px;
+  }
+
+  .st-key-zno_filter_bar > div,
+  .st-key-zno_filter_bar [data-testid="stElementContainer"] {
+    max-width: 100% !important;
+  }
+}
