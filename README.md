@@ -9,8 +9,8 @@ Submission for the India AI Open (Accio) Round 2, Data Analyst (Gen AI) track, B
 | Deliverable | Link |
 |---|---|
 | Live dashboard | [Open the dashboard](https://zippto-night-owl-dy.streamlit.app/) |
-| Full report (PDF) | [reports/report.pdf](reports/report.pdf) |
-| CFO memo (1 page) | [reports/cfo_memo.md](reports/cfo_memo.md) |
+| Full report (PDF) | [reports/report.pdf](https://drive.google.com/file/d/1_vH64cq3juCLAbuMbZetF_X2Kd7Nz1SF/view?usp=drive_link) |
+| CFO memo (1 page) | [reports/cfo_memo.md](https://drive.google.com/file/d/1iPBxlTHWDe5m2YlFl7z2H0zeXgMKnenp/view?usp=sharing) |
 | Answers to the 12 questions, with SQL | [reports/answers.md](reports/answers.md) |
 
 > If the dashboard shows a "sleeping" screen, click the wake-up button and wait a moment. Free Streamlit hosting pauses idle apps.
