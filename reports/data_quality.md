@@ -1,6 +1,6 @@
 # Data Quality Report (M1)
 
-Generated automatically by `scripts/run_pipeline.py` from raw CSVs in `data/`. Cleaning follows the exact 6-step order specified in `AGENTS.md`.
+Cleaning follows the 6-step order specified in `AGENTS.md`.
 
 ## Cleaning Summary & Impact if Ignored
 

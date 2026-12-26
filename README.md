@@ -21,11 +21,18 @@ Zippto launched midnight-to-4 AM delivery on 28 September 2026 and waived the de
 
 ## Headline findings
 
-Assuming the Rs 2,300 nightly store cost disappears when a city stops (if it does not, keep all four cities open at Rs 25), Zippto should end free night delivery, stop nights in Gurugram and Hyderabad, keep Bengaluru with a 4-week review, and run Mumbai as an 8-week trial — closing a city that averages below about 37 orders per store per night (about 39 if 22% of refunds are deducted).
+Assuming the Rs 2,300 nightly store cost disappears when a city stops (if it does not, keep all four cities open at Rs 25):
+
+- End free night delivery; charge everyone Rs 25.
+- Stop nights in Gurugram and Hyderabad.
+- Keep Bengaluru and review it after 4 weeks.
+- Run Mumbai as an 8-week trial (stop rule: close a city below about 37 orders per store per night, or about 39 if 22% of refunds are deducted).
+
+Key figures (8 post-launch weeks):
 
 - **Nights lost Rs 6.32 lakh** (-Rs 21.52 per night order after store cost, vs Rs 97.17 on a day order).
 - **Free delivery lost Rs 2.63 lakh** before store cost (+14.85% night orders, with lift falling from 32% in the first two weeks to 7.5% in the last four).
-- **Estimated gain of Rs 0.69 lakh per 8 weeks** (95% range Rs 0.25 to 1.16 lakh) — worth about Rs 7.0 lakh per 8 weeks vs status quo (Bengaluru +Rs 75,430, turning -Rs 55,433 if refunds are deducted in full; Mumbai trial expected cost Rs 6,086).
+- **Estimate: gain of Rs 0.69 lakh per 8 weeks** (95% range Rs 0.25 to 1.16 lakh) — worth about Rs 7.0 lakh per 8 weeks vs status quo (Bengaluru +Rs 75,430, turning -Rs 55,433 if refunds are deducted in full; Mumbai trial expected cost Rs 6,086).
 
 ## Where to find the results
 
@@ -72,7 +79,7 @@ The primary margin follows the supplied formula and excludes refunds. The report
 
 ## Reproduce
 
-Requires Python 3.10 or later.
+Requires Python 3.12 or later.
 
 ```bash
 git clone https://github.com/DIVAYY09/zippto-night-owl-analysis.git

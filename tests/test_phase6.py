@@ -10,7 +10,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.build_report_pdf import register_unicode_fonts, verify_unicode_coverage
+from scripts.build_report_pdf import (
+    FONTS_DIR,
+    MAX_PAGES,
+    assert_clean_reader_texts,
+    register_unicode_fonts,
+    sanitize_reader_text,
+    verify_unicode_coverage,
+)
 
 REPORTS_DIR = REPO_ROOT / "reports"
 CFO_MEMO_PATH = REPORTS_DIR / "cfo_memo.md"
@@ -74,17 +81,20 @@ def test_unit_economics_singular_store_grammar() -> None:
 
 
 def test_report_pdf_valid_and_embeds_unicode_font() -> None:
-    """Generated PDF is valid, non-empty, embeds DejaVuSans, and passes Unicode cmap check."""
+    """Generated PDF is valid, <= 17 pages, embeds IBM Plex Sans, and passes Unicode cmap check."""
+    assert (FONTS_DIR / "IBMPlexSans-Regular.ttf").exists()
     assert REPORT_PDF_PATH.exists()
     pdf_bytes = REPORT_PDF_PATH.read_bytes()
     assert pdf_bytes.startswith(b"%PDF-")
     assert len(pdf_bytes) > 100_000
-    assert b"DejaVuSans" in pdf_bytes, "Unicode TrueType font must be embedded in report.pdf"
+    assert b"IBMPlexSans" in pdf_bytes, "Bundled IBM Plex Sans font must be embedded in report.pdf"
 
-    # Re-verify Unicode glyph coverage across all source reports
+    page_count = len(re.findall(rb"/Type\s*/Page(?!s)\b", pdf_bytes))
+    assert 1 <= page_count <= MAX_PAGES, f"Expected <= {MAX_PAGES} pages, got {page_count}"
+
     font_paths = register_unicode_fonts()
     texts = [
-        (REPORTS_DIR / name).read_text(encoding="utf-8")
+        sanitize_reader_text((REPORTS_DIR / name).read_text(encoding="utf-8"))
         for name in [
             "cfo_memo.md",
             "data_quality.md",
@@ -96,6 +106,14 @@ def test_report_pdf_valid_and_embeds_unicode_font() -> None:
         ]
     ]
     verify_unicode_coverage(texts, font_paths)
+    assert_clean_reader_texts(texts)
+
+
+def test_no_generated_automatically_in_reports() -> None:
+    """No generated markdown report includes boilerplate 'Generated automatically' lines."""
+    for md_path in sorted(REPORTS_DIR.glob("*.md")):
+        content = md_path.read_text(encoding="utf-8")
+        assert "Generated automatically" not in content, f"Boilerplate line found in {md_path.name}"
 
 
 def test_readme_updated_no_placeholders_and_all_links_valid() -> None:

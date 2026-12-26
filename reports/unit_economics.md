@@ -1,6 +1,6 @@
 # Unit Economics Report (M2)
 
-Generated automatically by `scripts/run_pipeline.py` from `orders_fact`, `store_nights`, `cancelled_orders`, and `raw_experiment_assignment` (post-launch window: weeks 9–16, `2026-09-28` to `2026-11-22`).
+Post-launch window: Weeks 9–16 (`2026-09-28` to `2026-11-22`).
 
 ## Executive Answer
 

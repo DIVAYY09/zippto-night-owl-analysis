@@ -1,7 +1,5 @@
 # Bonus Analyses (Phase 5)
 
-Generated automatically by `scripts/run_pipeline.py` from cleaned data in `orders_fact`, `raw_customers`, and `raw_experiment_assignment`. Every number below is computed in code.
-
 ## Completion Status
 
 | Bonus item | Status | Where to inspect |

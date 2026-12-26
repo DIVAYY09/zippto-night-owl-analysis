@@ -827,9 +827,7 @@ def write_decision_checks_report(
     lines.append("# Pre-Phase 6 Decision Checks: Universal Rs 25 Night Fee Estimates")
     lines.append("")
     lines.append(
-        "Generated automatically by `scripts/run_pipeline.py` from `src/decision_checks.py` "
-        "using `orders_fact`, `store_nights`, `raw_experiment_assignment`, `raw_customers`, and "
-        "`cost_params`. All figures below are descriptive estimates and observed summaries only."
+        "All figures below are descriptive estimates and observed summaries computed from cleaned data."
     )
     lines.append("")
     lines.append("## Store-Cost Assumption & Estimation Method")

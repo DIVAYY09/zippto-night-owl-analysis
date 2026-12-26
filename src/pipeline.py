@@ -403,8 +403,7 @@ def write_data_quality_report(metrics: dict[str, Any], output_path: Path) -> Non
     lines = [
         "# Data Quality Report (M1)",
         "",
-        "Generated automatically by `scripts/run_pipeline.py` from raw CSVs in `data/`. "
-        "Cleaning follows the exact 6-step order specified in `AGENTS.md`.",
+        "Cleaning follows the 6-step order specified in `AGENTS.md`.",
         "",
         "## Cleaning Summary & Impact if Ignored",
         "",
@@ -642,10 +641,6 @@ def write_answers_report(results: list[dict[str, Any]], output_path: Path) -> No
     output_path.parent.mkdir(parents=True, exist_ok=True)
     lines = [
         "# Answers to the 12 Business Questions (M3)",
-        "",
-        "Generated automatically by `scripts/run_pipeline.py` by executing `sql/questions.sql` "
-        "against the cleaned DuckDB tables (`orders_fact`, `store_nights`, `orders_step2_city`, "
-        "`orders_step3_dedup`, `raw_orders`, `raw_experiment_assignment`).",
         "",
         "| Question | Answer | Exact SQL used |",
         "|---|---|---|",

@@ -1,7 +1,5 @@
 # Answers to the 12 Business Questions (M3)
 
-Generated automatically by `scripts/run_pipeline.py` by executing `sql/questions.sql` against the cleaned DuckDB tables (`orders_fact`, `store_nights`, `orders_step2_city`, `orders_step3_dedup`, `raw_orders`, `raw_experiment_assignment`).
-
 | Question | Answer | Exact SQL used |
 |---|---|---|
 | **Q1**: Delivered orders after cleaning (all 16 weeks) | 316,981 delivered orders | `SELECT COUNT(*) AS delivered_orders FROM orders_fact;` |

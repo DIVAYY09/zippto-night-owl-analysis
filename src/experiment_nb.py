@@ -851,6 +851,15 @@ diag.round(2)"""
     )
     client.execute()
 
+    # Strip stderr stream outputs (e.g. Matplotlib first-run font-cache message on a fresh clone)
+    for cell in nb.cells:
+        if cell.cell_type == "code":
+            cell.outputs = [
+                out
+                for out in cell.outputs
+                if not (out.get("output_type") == "stream" and out.get("name") == "stderr")
+            ]
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with open(output_path, "w", encoding="utf-8") as f:
         nbformat.write(nb, f)

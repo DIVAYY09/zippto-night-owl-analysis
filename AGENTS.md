@@ -2,20 +2,20 @@
 
 ## Goal
 Zippto (10-minute grocery) launched 00:00-04:00 delivery in 4 cities on 28 Sep 2026 and waived the delivery fee for a random half of users. The CFO says nights burn cash. Growth says they build a habit. Settle both with data.
-This is a graded submission. The owner must be able to explain every decision.
+The owner must be able to explain every decision.
 
 ## Working rules
 - One phase at a time: plan, wait for approval, build, show results, stop.
 - Never guess a definition. If this file and data/questions.md don't settle it, ask, or record the assumption in docs/assumptions.md.
 - Every reported number comes from code. Never hardcode or invent a result.
 - Never edit raw files in data/.
-- Write simple, commented code the owner can explain.
+- Write simple code the owner can explain, with concise comments only where needed.
 - After each phase, run the tests and list what you did NOT verify.
 - Keep AI_LOG.md: task, how it was checked, real errors found and fixed. Never invent an error.
 - No API keys or secrets in the repo.
 
 ## Stack and layout
-DuckDB SQL (cleaning, metrics), Python 3.10+ (pandas, SciPy, statsmodels), Streamlit + Plotly (dashboard), pytest.
+DuckDB SQL (cleaning, metrics), Python 3.12+ (pandas, SciPy, statsmodels), Streamlit + Plotly (dashboard), pytest.
 Do not add other libraries without asking. Pin versions in requirements.txt.
 Folders: data/ (git-ignored), scripts/, sql/, src/, notebooks/, app/, reports/, docs/, tests/.
 Extend .gitignore to cover .venv/, __pycache__/ and .streamlit/secrets.toml.
